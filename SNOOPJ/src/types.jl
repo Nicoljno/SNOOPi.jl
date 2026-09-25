@@ -1,0 +1,296 @@
+"""
+    EfficientBehaviorEntanglementLMO{T}(
+        mx, my, oa, ob, da, db, k, A, B,
+    )
+
+Workspace for the matrix-free bounded-Schmidt-rank entanglement LMO.
+
+mx::Int: Alice settings
+my::Int: Bob settings
+oa::Int: Alice outcomes
+ob::Int: Bob outcomes
+da::Int: Alice's local Hilbert-space dimension
+db::Int: Bob's local Hilbert-space dimension
+k::Int: maximum Schmidt rank
+A::Array{Complex{T},4}: Alice's trusted POVMs
+B::Array{Complex{T},4}: Bob's trusted POVMs
+L::Array{Complex{T},2}: da×k left matrix in Schmidt decomposition
+R::Array{Complex{T},2}: db×k right matrix in Schmidt decomposition
+TL::Array{Complex{T},2}: k×k buffer for re-gaugeing L and R
+SA::Array{Complex{T},4}: k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
+SB::Array{Complex{T},4}: k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * (L' * A[:,:,a,x] * L)
+"""
+struct EfficientBehaviorEntanglementLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
+    mx::Int      # Alice settings
+    my::Int      # Bob settings
+    oa::Int      # Alice outcomes
+    ob::Int      # Bob outcomes
+    da::Int       # local Hilbert-space dimension
+    db::Int       # local Hilbert-space dimension
+    k::Int       # maximum Schmidt rank
+
+    A::Array{Complex{T},4}  # A[:, :, a, x] is da×da
+    B::Array{Complex{T},4}  # B[:, :, b, y] is db×db
+
+    L::Array{Complex{T},2}  # da×k left matrix in Schmidt decomposition
+    R::Array{Complex{T},2}  # db×k right matrix in Schmidt decomposition
+    TL::Array{Complex{T},2}  # k×k Gauge matrix
+
+    SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
+    SB::Array{Complex{T},4}  # k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * (L' * A[:,:,a,x] * L)
+
+end
+
+function EfficientBehaviorEntanglementLMO{T}(
+    mx::Int, my::Int,
+    oa::Int, ob::Int,
+    da::Int, db::Int,
+    k::Int,
+    A::Array{Complex{T},4},
+    B::Array{Complex{T},4},
+) where {T<:Real}
+    @assert 1 <= k <= da "k must satisfy 1 ≤ k ≤ da"
+    @assert 1 <= k <= db "k must satisfy 1 ≤ k ≤ db"
+    @assert size(A) == (da, da, oa, mx) "A must have size (da,da,oa,mx)"
+    @assert size(B) == (db, db, ob, my) "B must have size (db,db,ob,my)"
+
+    L = zeros(Complex{T}, da, k)
+    R = zeros(Complex{T}, db, k)
+    TL = zeros(Complex{T}, k, k)
+
+    SA = zeros(Complex{T}, k, k, oa, mx)
+    SB = zeros(Complex{T}, k, k, ob, my)
+
+    return EfficientBehaviorEntanglementLMO{T}(
+        mx, my, oa, ob, da, db, k, A, B, L, R, TL, SA, SB
+    )
+end
+export EfficientBehaviorEntanglementLMO
+
+struct EfficientBehaviorGMELMO{N, T<:Real} <: FrankWolfe.LinearMinimizationOracle
+    dims::NTuple{N, Int}
+    lmos::Vector{EfficientBehaviorEntanglementLMO{T}}
+    partitions::Vector{Vector{Vector{Int}}}
+end
+
+"""
+    EfficientBehaviorGMELMO(
+        dims, Ms, k; groups=2
+    )
+
+Input:
+- dims::NTuple{N, Int}: local Hilbert-space dimensions
+- Ms::Vector{Array{Complex{T},4}}: trusted POVMs for each party
+- k::Int: maximum Schmidt rank
+- groups::Int: number of groups to partition the N parties into
+
+Returns an EfficientBehaviorGMELMO{N,T} that can be used as a 
+linear minimization oracle for the Frank-Wolfe algorithm over 
+the set of behaviors with bounded Schmidt rank k.
+"""
+function EfficientBehaviorGMELMO(
+    dims::NTuple{N, Int},
+    Ms::Vector{Array{Complex{T},4}},
+    k::Int;
+    groups::Int = 2,
+) where {N, T<:Real}
+
+    @assert N > 2 "Use EfficientBehaviorEntanglementLMO for bipartite systems"
+    partitions = _partitions(1:N, groups)
+    new_dims = Vector{Vector{Int}}(undef, length(partitions))
+    lmos = Vector{EfficientBehaviorEntanglementLMO{T}}(undef, length(partitions))
+    
+    for i in eachindex(partitions)
+        new_dims[i] = [prod(dims[partitions[i][j]]) for j in eachindex(partitions[i])]
+        A, B = kron_bipartition(Ms, partitions[i], new_dims[i])
+        mx, my, oa, ob = size(A, 4), size(B, 4), size(A, 3), size(B, 3)
+        lmos[i] = EfficientBehaviorEntanglementLMO{T}(mx, my, oa, ob, new_dims[i][1], new_dims[i][2], k, A, B)
+    end
+    return EfficientBehaviorGMELMO{N,T}(dims, lmos, partitions)
+end
+export EfficientBehaviorGMELMO
+
+
+struct EfficientBehaviorSteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
+    mx::Int      # Alice settings
+    my::Int      # Bob settings
+    oa::Int      # Alice outcomes
+    ob::Int      # Bob outcomes
+    db::Int      # Bob local Hilbert-space dimension
+    k::Int       # maximum Schmidt rank
+
+    τ::Array{Complex{T},4}  # τ[:, :, a, x] is k×k
+    B::Array{Complex{T},4}  # B[:, :, b, y] is db×db
+    
+    R::Array{Complex{T},2}  # db×k right matrix in Schmidt decomposition
+
+    SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
+    SB::Array{Complex{T},4}  # k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * τ[:,:,a,x]
+
+    model::JuMP.Model
+    τ_variables::Matrix{Any}
+
+end
+
+"""
+    EfficientBehaviorSteeringLMO{T}(
+        mx, my, oa, ob, db, k, τ, B;
+        optimizer=Ket.Hypatia.Optimizer
+    )
+
+Inputs:
+- mx::Int: number of Alice's settings
+- my::Int: number of Bob's settings
+- oa::Int: number of Alice's outcomes
+- ob::Int: number of Bob's outcomes
+- db::Int: Bob's local Hilbert-space dimension
+- k::Int: maximum Schmidt rank
+- B::Array{Complex{T},4}: the B tensor
+- optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
+
+Returns an EfficientBehaviorSteeringLMO{T} that can be used as a
+linear minimization oracle for the Frank-Wolfe algorithm over
+the set of behaviors with bounded Schmidt rank k.
+"""
+function EfficientBehaviorSteeringLMO{T}(
+    mx::Int, my::Int,
+    oa::Int, ob::Int,
+    db::Int,
+    k::Int,
+    B::Array{Complex{T},4};
+    optimizer::Any=Ket.Hypatia.Optimizer,
+) where {T<:Real}
+    @assert 1 <= k <= db "k must satisfy 1 ≤ k ≤ db"
+    @assert size(B) == (db, db, ob, my) "B must have size (db,db,ob,my)"
+
+    τ = zeros(Complex{T}, k, k, oa, mx)
+    R = zeros(Complex{T}, db, k)
+
+    SA = zeros(Complex{T}, k, k, oa, mx)
+    SB = zeros(Complex{T}, k, k, ob, my)
+
+    model = Model(optimizer)
+    set_silent(model)
+
+    τ_variables = Matrix{Any}(undef, oa, mx)
+    for x in 1:mx, a in 1:oa
+        τ_variables[a, x] = @variable(
+            model,
+            [1:k, 1:k] in HermitianPSDCone(),
+        )
+    end
+
+    identity_k = Matrix{Complex{T}}(I, k, k)
+    for x in 1:mx
+        @constraint(
+            model,
+            sum(τ_variables[a, x] for a in 1:oa) .== identity_k,
+        )
+    end
+    @objective(model, Min, zero(T))
+
+    return EfficientBehaviorSteeringLMO{T}(
+        mx, my, oa, ob, db, k, τ, B, R, SA, SB, model, τ_variables
+    )
+end
+export EfficientBehaviorSteeringLMO
+
+
+struct EfficientBehaviorBellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
+    mx::Int      # Alice settings
+    my::Int      # Bob settings
+    oa::Int      # Alice outcomes
+    ob::Int      # Bob outcomes
+    k::Int       # maximum Schmidt rank
+
+    τ::Array{Complex{T},4}  # τ[:, :, a, x] is k×k
+    σ::Array{Complex{T},4}  # σ[:, :, b, y] is k×k
+    
+    SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * σ[:,:,b,y]
+    SB::Array{Complex{T},4}  # k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * τ[:,:,a,x]
+
+    A_model::JuMP.Model
+    B_model::JuMP.Model
+    τ_variables::Matrix{Any}
+    σ_variables::Matrix{Any}
+
+end
+
+"""
+    EfficientBehaviorBellLMO{T}(
+        mx, my, oa, ob, k, τ, B;
+        optimizer=Ket.Hypatia.Optimizer
+    )
+
+Inputs:
+- mx::Int: number of Alice's settings
+- my::Int: number of Bob's settings
+- oa::Int: number of Alice's outcomes
+- ob::Int: number of Bob's outcomes
+- k::Int: maximum Schmidt rank
+- optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
+
+Returns an EfficientBehaviorBellLMO{T} that can be used as a
+linear minimization oracle for the Frank-Wolfe algorithm over
+the set of Bell behaviors with bounded Schmidt rank k.
+"""
+function EfficientBehaviorBellLMO{T}(
+    mx::Int, my::Int,
+    oa::Int, ob::Int,
+    k::Int;
+    optimizer::Any=Ket.Hypatia.Optimizer,
+) where {T<:Real}
+    @assert k >= 1 "k must be positive"
+
+    τ = zeros(Complex{T}, k, k, oa, mx)
+    σ = zeros(Complex{T}, k, k, ob, my)
+
+    SA = zeros(Complex{T}, k, k, oa, mx)
+    SB = zeros(Complex{T}, k, k, ob, my)
+    identity_k = Matrix{Complex{T}}(I, k, k)
+
+    A_model = Model(optimizer)
+    set_silent(A_model)
+
+    τ_variables = Matrix{Any}(undef, oa, mx)
+    for x in 1:mx, a in 1:oa
+        τ_variables[a, x] = @variable(
+            A_model,
+            [1:k, 1:k] in HermitianPSDCone(),
+        )
+    end
+
+    for x in 1:mx
+        @constraint(
+            A_model,
+            sum(τ_variables[a, x] for a in 1:oa) .== identity_k,
+        )
+    end
+    @objective(A_model, Min, zero(T))
+
+    B_model = Model(optimizer)
+    set_silent(B_model)
+
+    σ_variables = Matrix{Any}(undef, ob, my)
+    for y in 1:my, b in 1:ob
+        σ_variables[b, y] = @variable(
+            B_model,
+            [1:k, 1:k] in HermitianPSDCone(),
+        )
+    end
+    ρ_B = @variable(B_model, [1:k,1:k] in HermitianPSDCone())
+    @constraint(B_model, tr(ρ_B) == 1)
+
+    for y in 1:my
+        @constraint(
+            B_model,
+            sum(σ_variables[b, y] for b in 1:ob) .== ρ_B,
+        )
+    end
+    @objective(B_model, Min, zero(T))
+
+    return EfficientBehaviorBellLMO{T}(
+        mx, my, oa, ob, k, τ, σ, SA, SB, A_model, B_model, τ_variables, σ_variables
+    )
+end
+export EfficientBehaviorBellLMO
