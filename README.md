@@ -9,7 +9,9 @@ share `project_behavior`, `visibility_threshold`, and `set_certification`.
 | Entanglement / Schmidt number | `SNOOPJ.SchmidtNumberLMO(A, B, k)` | Both parties |
 | Steering | `SNOOPJ.SteeringLMO(B, oa, mx, k)` | Bob |
 | Bell nonlocality | `SNOOPJ.BellLMO{Float64}(mx, my, oa, ob, k)` | Neither party |
-| Multipartite / GME | `SNOOPJ.MultipartiteLMO(dims, Ms, k)` | Every party |
+| Multipartite entanglement / GME | `SNOOPJ.MultipartiteLMO(dims, Ms, k)` | Every party |
+| Multipartite steering | `SNOOPJ.MultipartiteLMO(dims, Ms, k; scenario=:steering)` | Second group of each oriented cut |
+| Multipartite Bell | `SNOOPJ.MultipartiteLMO(outcomes, settings, k)` | Neither group |
 
 A measurement tensor has shape `(d, d, outcomes, settings)`, with complex
 floating-point entries. Each setting must be a POVM: Hermitian positive
@@ -19,11 +21,25 @@ Use the same floating-point precision for measurements and behaviors; `Float64`
 is recommended for the default SDP solver. All dimensions, outcomes, and
 settings are positive. Schmidt-number and steering constructors infer dimensions.
 
-At `k=1` the sets are separable, unsteerable, local, and biseparable behaviors,
-respectively. Larger `k` bounds the Schmidt rank of individual atoms; convex
-mixtures have bounded Schmidt number. The multipartite oracle takes the union
-across **all bipartitions**, capping `k` by each cut's dimensions. Only `groups=2`
-is supported. For `k>1` this union is a different set from the biseparable set.
+At `k=1` the bipartite sets are separable, unsteerable, and local behaviors;
+the trusted multipartite set is biseparable. Larger `k` bounds the Schmidt rank
+of individual atoms; convex mixtures have bounded Schmidt number. The multipartite oracle takes the union
+across **all bipartitions**. Trusted cuts cap `k` by both group dimensions;
+steering cuts cap it by the trusted group's dimension. Only `groups=2` is
+supported. For `k>1` this union is a different set from the biseparable set.
+
+Multipartite steering includes both orientations of every cut. It uses product
+POVMs on the trusted group; supplied measurements on the untrusted side specify
+only outcomes and settings. Multipartite Bell takes tuples such as
+`outcomes=(2,3,2)` and `settings=(2,1,3)`, with optional `T=Float64` and
+`optimizer` keywords. Both constructors treat an untrusted group as a joint
+party, allowing signaling within it. At rank one the Bell version is the
+Svetlichny-local model; the distinction from models that enforce no-signaling
+within groups is discussed in [Bancal et al.](https://arxiv.org/abs/1112.2626).
+For selected trust orientations or mixed oracle types, use
+`MultipartiteLMO(outcomes, settings, lmos, partitions; T=Float64)`: each
+`partitions[i]` is `[alice_group, bob_group]` and `lmos[i]` is the corresponding
+bipartite oracle. All variants use the same projection and post-processing APIs.
 
 ## Example
 
@@ -96,9 +112,18 @@ and a feasible decomposition. For trusted bipartite measurements it checks the
 maximally mixed center and the measurement map's affine image. The conservative
 radius comes from the traceless measurement map and the
 [Gurvits–Barnum bipartite separable ball](https://arxiv.org/abs/quant-ph/0204159).
-Its Gram matrix scales quadratically in the number of behavior entries. Other
-scenarios require a caller-supplied, proven `radius` about `p_0` in the relevant
-affine space. `sep=false` means inconclusive; `sep=true` refers to membership in
+Its Gram matrix scales quadratically in the number of behavior entries.
+For `BellLMO`, the default center is uniform noise `1/(oa*ob)` and certification
+checks normalization and no-signaling. `SNOOPJ.separable_ball_radius(lmo)` gives
+a conservative local radius in the Euclidean norm of the full probability
+tensor, valid for every rank. Writing `dA=mx*(oa-1)` and `dB=my*(ob-1)`, it is
+`1/sqrt(oa*ob*(dA/my + dB/mx + dA*dB))`. Its docstring derives the bound through
+explicit nonnegative weights on deterministic local vertices; evaluation does
+not enumerate vertices. In the binary two-setting scenario it is `1/sqrt(24)`.
+The all-single-outcome case has no nontrivial affine ball and is rejected.
+Steering and multipartite scenarios require a caller-supplied, proven `radius`
+about `p_0` in the relevant affine space.
+`sep=false` means inconclusive; `sep=true` refers to membership in
 the selected set (which need not be separable at `k>1`). Numerical feasibility
 and affine checks use floating-point tolerances, not interval arithmetic.
 
@@ -109,7 +134,8 @@ julia --startup-file=no --project -e 'using Pkg; Pkg.test()'
 ```
 
 Tests are separated into shared workflow, entanglement, steering, nonlocality,
-and multipartite files. They compare with explicit complex Born rules, dense
-spectral minima, local/quantum CHSH bounds, and tensor-ordering references.
+multipartite, and certification files. They compare with explicit complex Born
+rules, dense spectral minima, local/quantum CHSH bounds, tensor-ordering
+references, and enumerated local decompositions at the Bell ball's boundary.
 The legacy `SteeringDetection.jl/` tree is contextual material, not loaded by
 this package.
