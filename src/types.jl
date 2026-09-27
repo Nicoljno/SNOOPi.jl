@@ -85,11 +85,11 @@ Input:
 - dims::NTuple{N, Int}: local Hilbert-space dimensions
 - Ms::Vector{Array{Complex{T},4}}: trusted POVMs for each party
 - k::Int: maximum Schmidt rank
-- groups::Int: number of groups to partition the N parties into
+- groups::Int: only bipartitions (`groups=2`) are supported
 
-Returns a MultipartiteLMO{N,T} that can be used as a
-linear minimization oracle for the Frank-Wolfe algorithm over
-the set of behaviors with bounded Schmidt rank k.
+Returns an oracle over the union of Schmidt-rank-`k` atoms across all cuts.
+Each cut caps `k` by its smaller Hilbert-space dimension. The convex hull is
+the biseparable behavior set at `k=1`; larger ranks do not describe GME alone.
 """
 function MultipartiteLMO(
     dims::NTuple{N, Int},

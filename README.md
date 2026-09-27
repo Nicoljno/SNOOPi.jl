@@ -1,1 +1,115 @@
 # SNOOPJ.jl
+
+Fit quantum behaviors by convex combinations of bounded-Schmidt-rank atoms,
+using Frank–Wolfe and alternating linear minimization oracles. The four scenarios
+share `project_behavior`, `visibility_threshold`, and `set_certification`.
+
+| Scenario | Oracle (qualified, not exported) | Trusted measurements |
+| --- | --- | --- |
+| Entanglement / Schmidt number | `SNOOPJ.SchmidtNumberLMO(A, B, k)` | Both parties |
+| Steering | `SNOOPJ.SteeringLMO(B, oa, mx, k)` | Bob |
+| Bell nonlocality | `SNOOPJ.BellLMO{Float64}(mx, my, oa, ob, k)` | Neither party |
+| Multipartite / GME | `SNOOPJ.MultipartiteLMO(dims, Ms, k)` | Every party |
+
+A measurement tensor has shape `(d, d, outcomes, settings)`, with complex
+floating-point entries. Each setting must be a POVM: Hermitian positive
+semidefinite effects summing to the identity. Bipartite behaviors have shape
+`(oa, ob, mx, my)`; multipartite behaviors use `(outcomes..., settings...)`.
+Use the same floating-point precision for measurements and behaviors; `Float64`
+is recommended for the default SDP solver. All dimensions, outcomes, and
+settings are positive. Schmidt-number and steering constructors infer dimensions.
+
+At `k=1` the sets are separable, unsteerable, local, and biseparable behaviors,
+respectively. Larger `k` bounds the Schmidt rank of individual atoms; convex
+mixtures have bounded Schmidt number. The multipartite oracle takes the union
+across **all bipartitions**, capping `k` by each cut's dimensions. Only `groups=2`
+is supported. For `k>1` this union is a different set from the biseparable set.
+
+## Example
+
+From this repository, run `julia --project` and instantiate once with
+`using Pkg; Pkg.instantiate()`. Then:
+
+```julia
+using SNOOPJ, LinearAlgebra, Random
+
+# Computational-basis measurements for two qubits, one setting each.
+A = zeros(ComplexF64, 2, 2, 2, 1)
+A[1, 1, 1, 1] = 1
+A[2, 2, 2, 1] = 1
+p = reshape([0.4, 0.1, 0.1, 0.4], 2, 2, 1, 1)
+lmo = SNOOPJ.SchmidtNumberLMO(A, A, 1)
+
+result = project_behavior(lmo, p;
+    lmo_options=(rng=MersenneTwister(1), restarts=2, maxiter=10),
+    max_iteration=1000, timeout=60.0)
+distance = sqrt(2 * result.primal)
+weights = result.active_set.weights
+
+# Reuse the same feasible decomposition for another target in this scenario.
+p_noise = fill(0.25, size(p))
+next_result = project_behavior(lmo, 0.9p + 0.1p_noise;
+    active_set=result.active_set)
+
+visibility, witness, last_result = visibility_threshold(lmo, p, p_noise)
+certificate = set_certification(lmo, p_noise, p_noise; certify_test=1)
+@assert certificate.sep
+```
+
+## Solver controls and interpretation
+
+`project_behavior` minimizes `norm(x-p)^2/2`. Its result is the FrankWolfe named
+tuple, including `x`, `primal`, `dual_gap`, `status`, and `active_set`. The shared
+driver caches quadratic products and supports lazy steps. Initializing from an
+oracle atom requires no user-supplied feasible behavior. An explicit `initial`
+behavior, noise center, or reused active set must belong to the same feasible set;
+reusing an active set mutates it and any previous result referring to it.
+
+Pass oracle options in `lmo_options`: `maxiter`, `restarts`, `tol`, `rng`,
+`exact_threshold`, and `verbose`. There is one warm-start pass plus `restarts`
+random passes. A fresh oracle and freshly seeded RNG reproduce the initialization.
+Oracles are mutable workspaces and should not be shared between concurrent solves.
+The Schmidt-number and steering eigenproblems use dense diagonalization up to
+`exact_threshold`, then a matrix-free Krylov solve. This threshold does **not**
+make the alternating optimization globally exact. Bell uses two SDP steps;
+`exact_threshold` is accepted there for common option bundles but is unused.
+Steering and Bell accept an `optimizer` constructor keyword (default: Hypatia).
+
+Outer options include `max_iteration`, `timeout` (seconds per projection),
+`lazy`, `verbose`, `gap_tol`, and `target_primal` (half squared distance).
+A `callback(state, active_set, args...)` can inspect progress and return `false`
+to stop. It composes with the built-in residual/gap stopping checks. Solver
+status indicates termination; it does not establish global optimality for an
+alternating oracle. Set `verbose=true` for FrankWolfe's progress table.
+
+**The oracles are generally heuristic.** A feasible atom provides a support
+estimate, not the upper support bound needed for a separating witness. Thus a
+positive residual, reported gap, or `visibility_threshold` result does not
+certify entanglement, steering, nonlocality, or GME. Visibility returns a witness
+crossing estimate; a zero witness means no separating direction was found.
+`max_steps` bounds the outer search; `digits` controls crossing convergence and
+`ϵ` the probe above the last crossing. The rank-sweep overload
+`visibility_threshold(k -> make_lmo(k), [1,2], p, p_noise)` uses the same algorithm.
+
+`set_certification` instead attempts **membership** via a known interior ball
+and a feasible decomposition. For trusted bipartite measurements it checks the
+maximally mixed center and the measurement map's affine image. The conservative
+radius comes from the traceless measurement map and the
+[Gurvits–Barnum bipartite separable ball](https://arxiv.org/abs/quant-ph/0204159).
+Its Gram matrix scales quadratically in the number of behavior entries. Other
+scenarios require a caller-supplied, proven `radius` about `p_0` in the relevant
+affine space. `sep=false` means inconclusive; `sep=true` refers to membership in
+the selected set (which need not be separable at `k>1`). Numerical feasibility
+and affine checks use floating-point tolerances, not interval arithmetic.
+
+## Tests
+
+```sh
+julia --startup-file=no --project -e 'using Pkg; Pkg.test()'
+```
+
+Tests are separated into shared workflow, entanglement, steering, nonlocality,
+and multipartite files. They compare with explicit complex Born rules, dense
+spectral minima, local/quantum CHSH bounds, and tensor-ordering references.
+The legacy `SteeringDetection.jl/` tree is contextual material, not loaded by
+this package.
