@@ -475,9 +475,10 @@ end
 """
     FrankWolfe.compute_extreme_point(lmo::MultipartiteLMO, C; kwargs...)
 
-Minimize over the union of the Schmidt-rank constrained atoms of every cut.
-For `k=1` their convex hull is the biseparable behavior set. For `k>1` this
-is a union of bounded-rank models across cuts, not a GME certificate.
+Minimize over the union of the supplied bipartite cut oracles. The constructor
+determines the trust model and allowed orientations. With fully trusted
+measurements and `k=1` the convex hull is the biseparable behavior set.
+Grouped steering/Bell models allow joint responses within untrusted groups.
 The tensor convention is `(outcomes..., settings...)` in party order.
 """
 function FrankWolfe.compute_extreme_point(

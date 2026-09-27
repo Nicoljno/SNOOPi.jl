@@ -69,16 +69,16 @@ function SchmidtNumberLMO{T}(
     )
 end
 
-struct MultipartiteLMO{N, T<:Real} <: FrankWolfe.LinearMinimizationOracle
-    dims::NTuple{N, Int}
-    lmos::Vector{SchmidtNumberLMO{T}}
+struct MultipartiteLMO{N, T<:Real, L<:FrankWolfe.LinearMinimizationOracle} <: FrankWolfe.LinearMinimizationOracle
+    dims::Union{Nothing,NTuple{N, Int}}
+    lmos::Vector{L}
     partitions::Vector{Vector{Vector{Int}}}
     behavior_size::Tuple{Vararg{Int}}
 end
 
 """
     MultipartiteLMO(
-        dims, Ms, k; groups=2
+        dims, Ms, k; scenario=:entanglement, groups=2, optimizer=Ket.Hypatia.Optimizer
     )
 
 Input:
@@ -88,18 +88,28 @@ Input:
 - groups::Int: only bipartitions (`groups=2`) are supported
 
 Returns an oracle over the union of Schmidt-rank-`k` atoms across all cuts.
-Each cut caps `k` by its smaller Hilbert-space dimension. The convex hull is
-the biseparable behavior set at `k=1`; larger ranks do not describe GME alone.
+For `scenario=:entanglement` all measurements are trusted and each cut caps
+`k` by its smaller Hilbert-space dimension. At `k=1` this gives biseparable
+behaviors. For `scenario=:steering`, both orientations of each cut are included:
+only the second group's product POVMs are trusted, and `k` is capped by that
+group's dimension. Measurements on the untrusted side supply only tensor sizes.
+The steering model allows joint responses within the untrusted group.
+Larger ranks do not describe GME alone. Use the explicit-cut constructor to
+select particular trust orientations or combine different oracle types.
 """
 function MultipartiteLMO(
     dims::NTuple{N, Int},
     Ms::Vector{Array{Complex{T},4}},
     k::Int;
     groups::Int = 2,
+    scenario::Symbol = :entanglement,
+    optimizer=Ket.Hypatia.Optimizer,
 ) where {N, T<:Real}
 
     N > 2 || throw(ArgumentError("Use SchmidtNumberLMO for bipartite systems"))
     groups == 2 || throw(ArgumentError("only bipartitions (groups=2) are supported"))
+    scenario in (:entanglement, :steering) ||
+        throw(ArgumentError("scenario must be :entanglement or :steering; use the outcomes/settings constructor for Bell"))
     length(Ms) == N || throw(DimensionMismatch("provide one POVM tensor per party"))
     all(>(0), dims) || throw(ArgumentError("local dimensions must be positive"))
     k >= 1 || throw(ArgumentError("k must be positive"))
@@ -109,16 +119,24 @@ function MultipartiteLMO(
         _check_povms(Ms[q])
     end
     partitions = _partitions(1:N, groups)
-    new_dims = Vector{Vector{Int}}(undef, length(partitions))
-    lmos = Vector{SchmidtNumberLMO{T}}(undef, length(partitions))
-
-    for i in eachindex(partitions)
-        new_dims[i] = [prod(dims[partitions[i][j]]) for j in eachindex(partitions[i])]
-        A, B = kron_bipartition(Ms, partitions[i], new_dims[i])
-        mx, my, oa, ob = size(A, 4), size(B, 4), size(A, 3), size(B, 3)
-        lmos[i] = SchmidtNumberLMO{T}(mx, my, oa, ob, new_dims[i][1], new_dims[i][2], min(k, new_dims[i]...), A, B)
+    if scenario == :steering
+        partitions = vcat(partitions, [reverse(part) for part in partitions])
     end
-    return MultipartiteLMO{N,T}(dims, lmos, partitions, (map(M -> size(M, 3), Ms)..., map(M -> size(M, 4), Ms)...))
+    lmos = map(partitions) do part
+        da, db = [prod(dims[group]) for group in part]
+        if scenario == :entanglement
+            A, B = kron_bipartition(Ms, part, (da, db))
+            SchmidtNumberLMO(A, B, min(k, da, db))
+        else
+            B = kron_group(Ms, part[2], db)
+            oa = prod(size(Ms[q], 3) for q in part[1])
+            mx = prod(size(Ms[q], 4) for q in part[1])
+            SteeringLMO(B, oa, mx, min(k, db); optimizer)
+        end
+    end
+    outcomes = Tuple(size(M, 3) for M in Ms)
+    settings = Tuple(size(M, 4) for M in Ms)
+    return MultipartiteLMO(outcomes, settings, lmos, partitions; dims, T)
 end
 
 
@@ -315,3 +333,71 @@ SteeringLMO(B::Array{Complex{T},4}, oa::Int, mx::Int, k::Int=1; kwargs...) where
 
 _behavior_size(lmo::Union{SchmidtNumberLMO,SteeringLMO,BellLMO}) = (lmo.oa, lmo.ob, lmo.mx, lmo.my)
 _behavior_size(lmo::MultipartiteLMO) = lmo.behavior_size
+
+"""
+    MultipartiteLMO(outcomes, settings, lmos, partitions; T=Float64, dims=nothing)
+
+Construct a union oracle from explicit, oriented bipartitions and one bipartite
+oracle per cut. `outcomes` and `settings` are tuples in party order. Each
+partition is `[alice_group, bob_group]`, covering every party exactly once;
+its oracle must have the corresponding grouped behavior size. Oracle types
+may differ across cuts. The returned atoms have axes `(outcomes..., settings...)`.
+`T` must match the cut oracles' behavior precision; `dims` is optional metadata.
+The caller defines the trust model through the chosen cuts and oracles.
+"""
+function MultipartiteLMO(
+    outcomes::NTuple{N,Int}, settings::NTuple{N,Int},
+    lmos::AbstractVector{L}, partitions;
+    T::Type{<:AbstractFloat}=Float64, dims=nothing,
+) where {N,L<:FrankWolfe.LinearMinimizationOracle}
+    N > 2 || throw(ArgumentError("use a bipartite oracle for two parties"))
+    all(>(0), outcomes) && all(>(0), settings) ||
+        throw(ArgumentError("outcomes and settings must be positive"))
+    !isempty(lmos) && length(lmos) == length(partitions) ||
+        throw(ArgumentError("provide one oracle per cut and at least one cut"))
+    dims === nothing || (dims isa NTuple{N,Int} && all(>(0), dims)) ||
+        throw(ArgumentError("dims must contain one positive dimension per party"))
+    cuts = Vector{Vector{Int}}[]
+    for (oracle, part) in zip(lmos, partitions)
+        length(part) == 2 && all(!isempty, part) &&
+            sort(vcat(part...)) == collect(1:N) ||
+            throw(ArgumentError("each cut must partition all parties into two nonempty groups"))
+        a, b = part
+        expected = (prod(outcomes[q] for q in a), prod(outcomes[q] for q in b),
+                    prod(settings[q] for q in a), prod(settings[q] for q in b))
+        _behavior_size(oracle) == expected ||
+            throw(DimensionMismatch("cut oracle does not match its grouped outcomes/settings"))
+        push!(cuts, [collect(a), collect(b)])
+    end
+    return MultipartiteLMO{N,T,L}(dims, collect(lmos), cuts, (outcomes..., settings...))
+end
+
+"""
+    MultipartiteLMO(outcomes, settings, k; T=Float64, groups=2,
+                   optimizer=Ket.Hypatia.Optimizer)
+
+Bell union oracle over all bipartitions, using a `BellLMO` of rank `k` for each
+cut. No trusted measurements or local dimensions are required. Each group is
+treated as a joint party: responses may signal between members of that group.
+At `k=1` this is the convex hull of products of arbitrary group responses
+(the Svetlichny-local model), not the fully local or nonsignaling-within-groups
+model. At higher rank it is a grouped bounded-Schmidt-rank relaxation.
+"""
+function MultipartiteLMO(
+    outcomes::NTuple{N,Int}, settings::NTuple{N,Int}, k::Int;
+    T::Type{<:AbstractFloat}=Float64, groups::Int=2,
+    optimizer=Ket.Hypatia.Optimizer,
+) where {N}
+    N > 2 || throw(ArgumentError("use BellLMO for two parties"))
+    groups == 2 || throw(ArgumentError("only bipartitions (groups=2) are supported"))
+    all(>(0), outcomes) && all(>(0), settings) ||
+        throw(ArgumentError("outcomes and settings must be positive"))
+    k >= 1 || throw(ArgumentError("k must be positive"))
+    partitions = _partitions(1:N, 2)
+    lmos = map(partitions) do part
+        a, b = part
+        BellLMO{T}(prod(settings[q] for q in a), prod(settings[q] for q in b),
+                   prod(outcomes[q] for q in a), prod(outcomes[q] for q in b), k; optimizer)
+    end
+    return MultipartiteLMO(outcomes, settings, lmos, partitions; T)
+end
