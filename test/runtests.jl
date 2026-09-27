@@ -9,3 +9,4 @@ const SJ = SNOOPJ
 include("helpers.jl")
 include("workflow.jl")
 include("entanglement.jl")
+include("steering.jl")
