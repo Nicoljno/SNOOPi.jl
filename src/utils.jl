@@ -216,3 +216,60 @@ function smallest_nonzero_eig(H::Symmetric{T}, r::Int; tol=sqrt(eps(Float64))) w
     λ = eigvals(H)
     return λ[end - r + 1] > tol ? λ[end - r + 1] : first(filter(x -> x>tol, λ))
 end
+
+function _check_povms(M::AbstractArray{Complex{T},4}) where {T<:Real}
+    d, d2, o, m = size(M)
+    d == d2 || throw(DimensionMismatch("POVM matrices must be square"))
+    all(>(0), (d, o, m)) || throw(ArgumentError("POVM dimensions must be positive"))
+    all(isfinite, M) || throw(ArgumentError("POVM entries must be finite"))
+    tol = 100 * eps(T) * d * o
+    for x in 1:m
+        total = zeros(Complex{T}, d, d)
+        for a in 1:o
+            E = @view M[:, :, a, x]
+            isapprox(E, E'; atol=tol, rtol=tol) || throw(ArgumentError("POVM effects must be Hermitian"))
+            eigmin(Hermitian(E)) >= -tol || throw(ArgumentError("POVM effects must be positive semidefinite"))
+            total .+= E
+        end
+        isapprox(total, Matrix{Complex{T}}(I, d, d); atol=tol, rtol=tol) ||
+            throw(ArgumentError("POVM effects must sum to the identity for each setting"))
+    end
+    return nothing
+end
+
+function _check_oracle_call(lmo, C, maxiter, restarts, tol, exact_threshold)
+    size(C) == _behavior_size(lmo) || throw(DimensionMismatch("C must have size (oa,ob,mx,my)"))
+    all(isfinite, C) || throw(ArgumentError("C must be finite"))
+    maxiter > 0 || throw(ArgumentError("maxiter must be positive"))
+    restarts >= 0 || throw(ArgumentError("restarts must be nonnegative"))
+    isfinite(tol) && tol > 0 || throw(ArgumentError("tol must be finite and positive"))
+    exact_threshold >= 0 || throw(ArgumentError("exact_threshold must be nonnegative"))
+    return nothing
+end
+
+_random_isometry(rng, ::Type{T}, d, k) where {T} = Matrix(qr(randn(rng, Complex{T}, d, k)).Q)
+
+function _random_povm(rng, ::Type{T}, d, o) where {T}
+    Q = _random_isometry(rng, T, d * o, d)
+    return [begin
+        block = @view Q[(a-1)*d+1:a*d, :]
+        block' * block
+    end for a in 1:o]
+end
+
+# Reuse fixed SDP constraints, replacing only the linear objective.
+function _solve_effects!(effects, model, variables, coefficients)
+    d, _, o, m = size(effects)
+    objective = @expression(model, sum(
+        coefficients[i, j, a, x] * variables[a, x][j, i]
+        for i in 1:d, j in 1:d, a in 1:o, x in 1:m
+    ))
+    set_objective_function(model, real(objective))
+    optimize!(model)
+    is_solved_and_feasible(model) || error("SDP failed with status $(termination_status(model))")
+    for x in 1:m, a in 1:o
+        effects[:, :, a, x] .= value.(variables[a, x])
+    end
+    all(isfinite, effects) || error("SDP returned non-finite effects")
+    return effects
+end

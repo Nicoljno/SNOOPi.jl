@@ -49,10 +49,13 @@ function SchmidtNumberLMO{T}(
     A::Array{Complex{T},4},
     B::Array{Complex{T},4},
 ) where {T<:Real}
-    @assert 1 <= k <= da "k must satisfy 1 ≤ k ≤ da"
-    @assert 1 <= k <= db "k must satisfy 1 ≤ k ≤ db"
-    @assert size(A) == (da, da, oa, mx) "A must have size (da,da,oa,mx)"
-    @assert size(B) == (db, db, ob, my) "B must have size (db,db,ob,my)"
+    1 <= k <= da || throw(ArgumentError("k must satisfy 1 ≤ k ≤ da"))
+    1 <= k <= db || throw(ArgumentError("k must satisfy 1 ≤ k ≤ db"))
+    size(A) == (da, da, oa, mx) || throw(DimensionMismatch("A must have size (da,da,oa,mx)"))
+    _check_povms(A)
+    size(B) == (db, db, ob, my) || throw(DimensionMismatch("B must have size (db,db,ob,my)"))
+    _check_povms(B)
+    all(>(0), (mx, my, oa, ob)) || throw(ArgumentError("outcomes and settings must be positive"))
 
     L = zeros(Complex{T}, da, k)
     R = zeros(Complex{T}, db, k)
@@ -70,6 +73,7 @@ struct MultipartiteLMO{N, T<:Real} <: FrankWolfe.LinearMinimizationOracle
     dims::NTuple{N, Int}
     lmos::Vector{SchmidtNumberLMO{T}}
     partitions::Vector{Vector{Vector{Int}}}
+    behavior_size::Tuple{Vararg{Int}}
 end
 
 """
@@ -83,7 +87,7 @@ Input:
 - k::Int: maximum Schmidt rank
 - groups::Int: number of groups to partition the N parties into
 
-Returns an MultipartiteLMO{N,T} that can be used as a
+Returns a MultipartiteLMO{N,T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
 the set of behaviors with bounded Schmidt rank k.
 """
@@ -94,7 +98,16 @@ function MultipartiteLMO(
     groups::Int = 2,
 ) where {N, T<:Real}
 
-    @assert N > 2 "Use SchmidtNumberLMO for bipartite systems"
+    N > 2 || throw(ArgumentError("Use SchmidtNumberLMO for bipartite systems"))
+    groups == 2 || throw(ArgumentError("only bipartitions (groups=2) are supported"))
+    length(Ms) == N || throw(DimensionMismatch("provide one POVM tensor per party"))
+    all(>(0), dims) || throw(ArgumentError("local dimensions must be positive"))
+    k >= 1 || throw(ArgumentError("k must be positive"))
+    for q in 1:N
+        size(Ms[q], 1) == size(Ms[q], 2) == dims[q] ||
+            throw(DimensionMismatch("measurement dimensions must match dims"))
+        _check_povms(Ms[q])
+    end
     partitions = _partitions(1:N, groups)
     new_dims = Vector{Vector{Int}}(undef, length(partitions))
     lmos = Vector{SchmidtNumberLMO{T}}(undef, length(partitions))
@@ -103,9 +116,9 @@ function MultipartiteLMO(
         new_dims[i] = [prod(dims[partitions[i][j]]) for j in eachindex(partitions[i])]
         A, B = kron_bipartition(Ms, partitions[i], new_dims[i])
         mx, my, oa, ob = size(A, 4), size(B, 4), size(A, 3), size(B, 3)
-        lmos[i] = SchmidtNumberLMO{T}(mx, my, oa, ob, new_dims[i][1], new_dims[i][2], k, A, B)
+        lmos[i] = SchmidtNumberLMO{T}(mx, my, oa, ob, new_dims[i][1], new_dims[i][2], min(k, new_dims[i]...), A, B)
     end
-    return MultipartiteLMO{N,T}(dims, lmos, partitions)
+    return MultipartiteLMO{N,T}(dims, lmos, partitions, (map(M -> size(M, 3), Ms)..., map(M -> size(M, 4), Ms)...))
 end
 
 
@@ -132,7 +145,7 @@ end
 
 """
     SteeringLMO{T}(
-        mx, my, oa, ob, db, k, τ, B;
+        mx, my, oa, ob, db, k, B;
         optimizer=Ket.Hypatia.Optimizer
     )
 
@@ -146,7 +159,7 @@ Inputs:
 - B::Array{Complex{T},4}: the B tensor
 - optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
 
-Returns an SteeringLMO{T} that can be used as a
+Returns a SteeringLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
 the set of behaviors with bounded Schmidt rank k.
 """
@@ -158,8 +171,10 @@ function SteeringLMO{T}(
     B::Array{Complex{T},4};
     optimizer::Any=Ket.Hypatia.Optimizer,
 ) where {T<:Real}
-    @assert 1 <= k <= db "k must satisfy 1 ≤ k ≤ db"
-    @assert size(B) == (db, db, ob, my) "B must have size (db,db,ob,my)"
+    1 <= k <= db || throw(ArgumentError("k must satisfy 1 ≤ k ≤ db"))
+    size(B) == (db, db, ob, my) || throw(DimensionMismatch("B must have size (db,db,ob,my)"))
+    _check_povms(B)
+    all(>(0), (mx, my, oa, ob)) || throw(ArgumentError("outcomes and settings must be positive"))
 
     τ = zeros(Complex{T}, k, k, oa, mx)
     R = zeros(Complex{T}, db, k)
@@ -215,7 +230,7 @@ end
 
 """
     BellLMO{T}(
-        mx, my, oa, ob, k, τ, B;
+        mx, my, oa, ob, k;
         optimizer=Ket.Hypatia.Optimizer
     )
 
@@ -227,7 +242,7 @@ Inputs:
 - k::Int: maximum Schmidt rank
 - optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
 
-Returns an BellLMO{T} that can be used as a
+Returns a BellLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
 the set of Bell behaviors with bounded Schmidt rank k.
 """
@@ -237,7 +252,8 @@ function BellLMO{T}(
     k::Int;
     optimizer::Any=Ket.Hypatia.Optimizer,
 ) where {T<:Real}
-    @assert k >= 1 "k must be positive"
+    k >= 1 || throw(ArgumentError("k must be positive"))
+    all(>(0), (mx, my, oa, ob)) || throw(ArgumentError("outcomes and settings must be positive"))
 
     τ = zeros(Complex{T}, k, k, oa, mx)
     σ = zeros(Complex{T}, k, k, ob, my)
@@ -290,3 +306,12 @@ function BellLMO{T}(
         mx, my, oa, ob, k, τ, σ, SA, SB, A_model, B_model, τ_variables, σ_variables
     )
 end
+
+# Infer dimensions from measurement tensors for the common public workflow.
+SchmidtNumberLMO(A::Array{Complex{T},4}, B::Array{Complex{T},4}, k::Int=1) where {T<:Real} =
+    SchmidtNumberLMO{T}(size(A, 4), size(B, 4), size(A, 3), size(B, 3), size(A, 1), size(B, 1), k, A, B)
+SteeringLMO(B::Array{Complex{T},4}, oa::Int, mx::Int, k::Int=1; kwargs...) where {T<:Real} =
+    SteeringLMO{T}(mx, size(B, 4), oa, size(B, 3), size(B, 1), k, B; kwargs...)
+
+_behavior_size(lmo::Union{SchmidtNumberLMO,SteeringLMO,BellLMO}) = (lmo.oa, lmo.ob, lmo.mx, lmo.my)
+_behavior_size(lmo::MultipartiteLMO) = lmo.behavior_size

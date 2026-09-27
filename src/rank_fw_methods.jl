@@ -29,7 +29,11 @@ function _half_step(
     
     k = size(right_ops, 1)
     _, d, o, m = size(left_ops)
-    @assert exact_threshold >= 0 "exact_threshold must be nonnegative"
+    exact_threshold >= 0 || throw(ArgumentError("exact_threshold must be nonnegative"))
+    isfinite(tol) && tol > 0 || throw(ArgumentError("tol must be finite and positive"))
+    size(left_ops, 1) == d && size(right_ops) == (k, k, o, m) ||
+        throw(DimensionMismatch("half-step operators must be square with matching outcomes/settings"))
+    d > 0 && k > 0 || throw(ArgumentError("half-step dimensions must be positive"))
     initial_factor === nothing || size(initial_factor) == (d, k) ||
         throw(DimensionMismatch("initial_factor must have size ($d, $k)"))
 
@@ -85,9 +89,7 @@ function _half_step(
         tol=tol,
         eager=has_initial_factor,
     )
-    if verbose && info.converged < 1
-        @warn "Half-step eigensolver did not converge"
-    end
+    info.converged >= 1 || error("Half-step eigensolver did not converge; increase exact_threshold or relax tol")
 
     factor = reshape(vectors[1], d, k)
     return factor, real(values[1])
@@ -101,7 +103,7 @@ SDP-free bounded-Schmidt-rank alternating minimization for trusted measurements.
 """
 function FrankWolfe.compute_extreme_point(
     lmo::SchmidtNumberLMO{T},
-    C::Array{T,4};
+    C::AbstractArray{T,4};
     maxiter::Int=10,
     tol::T = sqrt(eps(T)),
     restarts::Int=2,
@@ -109,7 +111,7 @@ function FrankWolfe.compute_extreme_point(
     rng::AbstractRNG=Random.default_rng(),
     verbose::Bool=false,
 ) where {T<:Real}
-    @assert size(C) == (lmo.oa, lmo.ob, lmo.mx, lmo.my) "C must have size (oa,ob,mx,my)"
+    _check_oracle_call(lmo, C, maxiter, restarts, tol, exact_threshold)
 
     best_val = T(Inf)
     best_L = similar(lmo.L)
@@ -124,7 +126,7 @@ function FrankWolfe.compute_extreme_point(
 
     for pass in 1:restarts+1
 
-        pass == 1 && !warmstart ? nothing : lmo.R .= random_isometry(Complex{T}, db, k)
+        pass == 1 && !warmstart ? nothing : lmo.R .= _random_isometry(rng, T, db, k)
 
         prev_val = T(Inf)
         cur_val = T(Inf)
@@ -239,7 +241,7 @@ The eigenvalue problem is solved using the helper function `_half_step`.
 """
 function FrankWolfe.compute_extreme_point(
     lmo::SteeringLMO{T},
-    C::Array{T,4};
+    C::AbstractArray{T,4};
     maxiter::Int=40,
     tol::T = sqrt(eps(T)),
     restarts::Int=2,
@@ -247,7 +249,7 @@ function FrankWolfe.compute_extreme_point(
     rng::AbstractRNG=Random.default_rng(),
     verbose::Bool=false,
 ) where {T<:Real}
-    @assert size(C) == (lmo.oa, lmo.ob, lmo.mx, lmo.my) "C must have size (oa,ob,mx,my)"
+    _check_oracle_call(lmo, C, maxiter, restarts, tol, exact_threshold)
 
     best_val = T(Inf)
     best_τ = similar(lmo.τ)
@@ -263,7 +265,7 @@ function FrankWolfe.compute_extreme_point(
 
     for pass in 1:restarts+1
 
-        pass == 1 && !warmstart ? nothing : lmo.R .= random_isometry(Complex{T}, lmo.db, k)/sqrt(k)
+        pass == 1 && !warmstart ? nothing : lmo.R .= _random_isometry(rng, T, lmo.db, k)/sqrt(k)
         prev_val = T(Inf)
         cur_val = T(Inf)
 
@@ -281,25 +283,7 @@ function FrankWolfe.compute_extreme_point(
                 end
             end
 
-            # The feasible set is fixed, so only replace the objective of the
-            # model stored in the LMO.
-            objective = @expression(
-                model,
-                sum(
-                    lmo.SA[i, j, a, x] * τ_variables[a, x][j, i]
-                    for i in 1:k, j in 1:k, a in 1:lmo.oa, x in 1:lmo.mx
-                ),
-            )
-            set_objective_function(model, real(objective))
-            optimize!(model)
-
-            if !is_solved_and_feasible(model)
-                error("The τ-step SDP failed with status $(termination_status(model)).")
-            end
-
-            for x in 1:lmo.mx, a in 1:lmo.oa
-                lmo.τ[:, :, a, x] .= value.(τ_variables[a, x])
-            end
+            _solve_effects!(lmo.τ, model, τ_variables, lmo.SA)
 
             # R-step
             fill!(lmo.SB, zero(eltype(lmo.SB)))
@@ -335,6 +319,7 @@ function FrankWolfe.compute_extreme_point(
         end
     end
 
+    lmo.τ .= best_τ
     lmo.R .= best_R
 
     # evaluate the optimal behavior and return
@@ -373,12 +358,12 @@ In the first SDP-step Alice assemblage is found by solving for fixed σ:
 
 Similarly for the second optimization we solve for fixed τ:
     min Σ_{a,b,x,y} C[a,b,x,y] * tr[τ[:,:,a,x] * σ[:,:,b,y]]
-    s.t. σ ⪰ 0, ∑_b σ[:,:,b,y] = I_k ∀ y
+    s.t. σ ⪰ 0, ∑_b σ[:,:,b,y] = ρ ∀ y, ρ ⪰ 0, tr(ρ) = 1
 
 """
 function FrankWolfe.compute_extreme_point(
     lmo::BellLMO{T},
-    C::Array{T,4};
+    C::AbstractArray{T,4};
     maxiter::Int=40,
     tol::T = sqrt(eps(T)),
     restarts::Int=4,
@@ -386,7 +371,7 @@ function FrankWolfe.compute_extreme_point(
     rng::AbstractRNG=Random.default_rng(),
     verbose::Bool=false,
 ) where {T<:Real}
-    @assert size(C) == (lmo.oa, lmo.ob, lmo.mx, lmo.my) "C must have size (oa,ob,mx,my)"
+    _check_oracle_call(lmo, C, maxiter, restarts, tol, exact_threshold)
     
     best_val = T(Inf)
     best_τ = copy(lmo.τ)
@@ -406,8 +391,8 @@ function FrankWolfe.compute_extreme_point(
     for pass in 1:restarts+1
         if pass != 1 || warmstart
             for y in 1:lmo.my
-                for (b, M) in enumerate(random_povm(Complex{T}, k, lmo.ob))
-                    lmo.σ[:, :, b, y] .= M
+                for (b, M) in enumerate(_random_povm(rng, T, k, lmo.ob))
+                    lmo.σ[:, :, b, y] .= M / k
                 end
             end
         end
@@ -427,25 +412,7 @@ function FrankWolfe.compute_extreme_point(
                         C[a, b, x, y] .* σby
                 end
             end
-            # The feasible set is fixed, so only replace the objective of the
-            # model stored in the LMO.
-            objective = @expression(
-                A_model,
-                sum(
-                    lmo.SA[i, j, a, x] * τ_variables[a, x][j, i]
-                    for i in 1:k, j in 1:k, a in 1:lmo.oa, x in 1:lmo.mx
-                ),
-            )
-            set_objective_function(A_model, real(objective))
-            optimize!(A_model)
-
-            if !is_solved_and_feasible(A_model)
-                error("The τ-step SDP failed with status $(termination_status(A_model)).")
-            end
-
-            for x in 1:lmo.mx, a in 1:lmo.oa
-                lmo.τ[:, :, a, x] .= value.(τ_variables[a, x])
-            end
+            _solve_effects!(lmo.τ, A_model, τ_variables, lmo.SA)
 
             # σ-step
             fill!(lmo.SB, zero(eltype(lmo.SB)))
@@ -459,25 +426,7 @@ function FrankWolfe.compute_extreme_point(
                 end
             end
 
-            # The feasible set is fixed, so only replace the objective of the
-            # B_model stored in the LMO.
-            objective = @expression(
-                B_model,
-                sum(
-                    σ_variables[b, y][i, j] * lmo.SB[j, i, b, y]
-                    for i in 1:k, j in 1:k, b in 1:lmo.ob, y in 1:lmo.my
-                ),
-            )
-            set_objective_function(B_model, real(objective))
-            optimize!(B_model)
-
-            if !is_solved_and_feasible(B_model)
-                error("The σ-step SDP failed with status $(termination_status(B_model)).")
-            end
-
-            for y in 1:lmo.my, b in 1:lmo.ob
-                lmo.σ[:, :, b, y] .= value.(σ_variables[b, y])
-            end
+            _solve_effects!(lmo.σ, B_model, σ_variables, lmo.SB)
 
             cur_val = T(objective_value(B_model))
             isfinite(cur_val) || error("The σ-step returned a non-finite objective value.")
@@ -514,4 +463,32 @@ function FrankWolfe.compute_extreme_point(
     end
 
     return behavior
+end
+
+"""
+    FrankWolfe.compute_extreme_point(lmo::MultipartiteLMO, C; kwargs...)
+
+Minimize over the union of the Schmidt-rank constrained atoms of every cut.
+For `k=1` their convex hull is the biseparable behavior set. For `k>1` this
+is a union of bounded-rank models across cuts, not a GME certificate.
+The tensor convention is `(outcomes..., settings...)` in party order.
+"""
+function FrankWolfe.compute_extreme_point(
+    lmo::MultipartiteLMO{N,T}, C::AbstractArray{T}; kwargs...,
+) where {N,T}
+    size(C) == _behavior_size(lmo) || throw(DimensionMismatch("C must match all party outcomes and settings"))
+    all(isfinite, C) || throw(ArgumentError("C must be finite"))
+    best_value = T(Inf)
+    best_behavior = similar(C)
+    for (oracle, partition) in zip(lmo.lmos, lmo.partitions)
+        grouped = group_dims(C, partition)
+        atom = FrankWolfe.compute_extreme_point(oracle, grouped; kwargs...)
+        value = dot(grouped, atom)
+        if value < best_value
+            best_value = value
+            best_behavior .= ungroup_dims(atom, partition, size(C))
+        end
+    end
+    isfinite(best_value) || error("Multipartite oracle did not produce a finite solution")
+    return best_behavior
 end
