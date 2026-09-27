@@ -42,6 +42,13 @@
     @test value ≈ eigmin(Hermitian(Hmap))
     @test iterative ≈ value atol=1e-9
     @test norm(Hmap*vec(Y)-iterative*vec(Y)) < 1e-8
+    # An exact excited eigenvector used to terminate Krylov at the wrong eigenvalue.
+    diagonal = reshape(ComplexF64[0 0; 0 1],2,2,1,1)
+    excited = reshape(ComplexF64[0,1],2,1)
+    ground, energy = SJ._half_step(diagonal,ones(ComplexF64,1,1,1,1);
+        initial_factor=excited, exact_threshold=0, rng=MersenneTwister(7))
+    @test abs(energy) < 1e-12
+    @test abs(ground[1]) ≈ 1
     @test_throws DimensionMismatch SJ._half_step(A,zeros(ComplexF64,2,2,1,3))
     @test_throws ArgumentError SJ.SchmidtNumberLMO(A,A,3)
     bad = copy(A); bad[1,1,1,1] = -1
