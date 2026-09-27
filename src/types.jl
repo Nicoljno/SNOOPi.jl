@@ -1,5 +1,5 @@
 """
-    EfficientBehaviorEntanglementLMO{T}(
+    SchmidtNumberLMO{T}(
         mx, my, oa, ob, da, db, k, A, B,
     )
 
@@ -20,7 +20,7 @@ TL::Array{Complex{T},2}: k×k buffer for re-gaugeing L and R
 SA::Array{Complex{T},4}: k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
 SB::Array{Complex{T},4}: k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * (L' * A[:,:,a,x] * L)
 """
-struct EfficientBehaviorEntanglementLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
+struct SchmidtNumberLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
     mx::Int      # Alice settings
     my::Int      # Bob settings
     oa::Int      # Alice outcomes
@@ -41,7 +41,7 @@ struct EfficientBehaviorEntanglementLMO{T<:Real} <: FrankWolfe.LinearMinimizatio
 
 end
 
-function EfficientBehaviorEntanglementLMO{T}(
+function SchmidtNumberLMO{T}(
     mx::Int, my::Int,
     oa::Int, ob::Int,
     da::Int, db::Int,
@@ -61,20 +61,19 @@ function EfficientBehaviorEntanglementLMO{T}(
     SA = zeros(Complex{T}, k, k, oa, mx)
     SB = zeros(Complex{T}, k, k, ob, my)
 
-    return EfficientBehaviorEntanglementLMO{T}(
+    return SchmidtNumberLMO{T}(
         mx, my, oa, ob, da, db, k, A, B, L, R, TL, SA, SB
     )
 end
-export EfficientBehaviorEntanglementLMO
 
-struct EfficientBehaviorGMELMO{N, T<:Real} <: FrankWolfe.LinearMinimizationOracle
+struct MultipartiteLMO{N, T<:Real} <: FrankWolfe.LinearMinimizationOracle
     dims::NTuple{N, Int}
-    lmos::Vector{EfficientBehaviorEntanglementLMO{T}}
+    lmos::Vector{SchmidtNumberLMO{T}}
     partitions::Vector{Vector{Vector{Int}}}
 end
 
 """
-    EfficientBehaviorGMELMO(
+    MultipartiteLMO(
         dims, Ms, k; groups=2
     )
 
@@ -84,34 +83,33 @@ Input:
 - k::Int: maximum Schmidt rank
 - groups::Int: number of groups to partition the N parties into
 
-Returns an EfficientBehaviorGMELMO{N,T} that can be used as a 
-linear minimization oracle for the Frank-Wolfe algorithm over 
+Returns an MultipartiteLMO{N,T} that can be used as a
+linear minimization oracle for the Frank-Wolfe algorithm over
 the set of behaviors with bounded Schmidt rank k.
 """
-function EfficientBehaviorGMELMO(
+function MultipartiteLMO(
     dims::NTuple{N, Int},
     Ms::Vector{Array{Complex{T},4}},
     k::Int;
     groups::Int = 2,
 ) where {N, T<:Real}
 
-    @assert N > 2 "Use EfficientBehaviorEntanglementLMO for bipartite systems"
+    @assert N > 2 "Use SchmidtNumberLMO for bipartite systems"
     partitions = _partitions(1:N, groups)
     new_dims = Vector{Vector{Int}}(undef, length(partitions))
-    lmos = Vector{EfficientBehaviorEntanglementLMO{T}}(undef, length(partitions))
-    
+    lmos = Vector{SchmidtNumberLMO{T}}(undef, length(partitions))
+
     for i in eachindex(partitions)
         new_dims[i] = [prod(dims[partitions[i][j]]) for j in eachindex(partitions[i])]
         A, B = kron_bipartition(Ms, partitions[i], new_dims[i])
         mx, my, oa, ob = size(A, 4), size(B, 4), size(A, 3), size(B, 3)
-        lmos[i] = EfficientBehaviorEntanglementLMO{T}(mx, my, oa, ob, new_dims[i][1], new_dims[i][2], k, A, B)
+        lmos[i] = SchmidtNumberLMO{T}(mx, my, oa, ob, new_dims[i][1], new_dims[i][2], k, A, B)
     end
-    return EfficientBehaviorGMELMO{N,T}(dims, lmos, partitions)
+    return MultipartiteLMO{N,T}(dims, lmos, partitions)
 end
-export EfficientBehaviorGMELMO
 
 
-struct EfficientBehaviorSteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
+struct SteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
     mx::Int      # Alice settings
     my::Int      # Bob settings
     oa::Int      # Alice outcomes
@@ -121,7 +119,7 @@ struct EfficientBehaviorSteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOra
 
     τ::Array{Complex{T},4}  # τ[:, :, a, x] is k×k
     B::Array{Complex{T},4}  # B[:, :, b, y] is db×db
-    
+
     R::Array{Complex{T},2}  # db×k right matrix in Schmidt decomposition
 
     SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
@@ -133,7 +131,7 @@ struct EfficientBehaviorSteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOra
 end
 
 """
-    EfficientBehaviorSteeringLMO{T}(
+    SteeringLMO{T}(
         mx, my, oa, ob, db, k, τ, B;
         optimizer=Ket.Hypatia.Optimizer
     )
@@ -148,11 +146,11 @@ Inputs:
 - B::Array{Complex{T},4}: the B tensor
 - optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
 
-Returns an EfficientBehaviorSteeringLMO{T} that can be used as a
+Returns an SteeringLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
 the set of behaviors with bounded Schmidt rank k.
 """
-function EfficientBehaviorSteeringLMO{T}(
+function SteeringLMO{T}(
     mx::Int, my::Int,
     oa::Int, ob::Int,
     db::Int,
@@ -189,14 +187,13 @@ function EfficientBehaviorSteeringLMO{T}(
     end
     @objective(model, Min, zero(T))
 
-    return EfficientBehaviorSteeringLMO{T}(
+    return SteeringLMO{T}(
         mx, my, oa, ob, db, k, τ, B, R, SA, SB, model, τ_variables
     )
 end
-export EfficientBehaviorSteeringLMO
 
 
-struct EfficientBehaviorBellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
+struct BellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
     mx::Int      # Alice settings
     my::Int      # Bob settings
     oa::Int      # Alice outcomes
@@ -205,7 +202,7 @@ struct EfficientBehaviorBellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
 
     τ::Array{Complex{T},4}  # τ[:, :, a, x] is k×k
     σ::Array{Complex{T},4}  # σ[:, :, b, y] is k×k
-    
+
     SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * σ[:,:,b,y]
     SB::Array{Complex{T},4}  # k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * τ[:,:,a,x]
 
@@ -217,7 +214,7 @@ struct EfficientBehaviorBellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
 end
 
 """
-    EfficientBehaviorBellLMO{T}(
+    BellLMO{T}(
         mx, my, oa, ob, k, τ, B;
         optimizer=Ket.Hypatia.Optimizer
     )
@@ -230,11 +227,11 @@ Inputs:
 - k::Int: maximum Schmidt rank
 - optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
 
-Returns an EfficientBehaviorBellLMO{T} that can be used as a
+Returns an BellLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
 the set of Bell behaviors with bounded Schmidt rank k.
 """
-function EfficientBehaviorBellLMO{T}(
+function BellLMO{T}(
     mx::Int, my::Int,
     oa::Int, ob::Int,
     k::Int;
@@ -289,8 +286,7 @@ function EfficientBehaviorBellLMO{T}(
     end
     @objective(B_model, Min, zero(T))
 
-    return EfficientBehaviorBellLMO{T}(
+    return BellLMO{T}(
         mx, my, oa, ob, k, τ, σ, SA, SB, A_model, B_model, τ_variables, σ_variables
     )
 end
-export EfficientBehaviorBellLMO

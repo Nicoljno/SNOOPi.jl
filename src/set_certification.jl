@@ -61,7 +61,7 @@ export set_certification
     Computes the radius of the biggest ball B in the probability space such that any distribution
     inside B can be obtained using a separable state under different measurement assumptions.
 """
-function separable_ball_radius(lmo::EfficientBehaviorEntanglementLMO{T}) where {T <: Real}
+function separable_ball_radius(lmo::SchmidtNumberLMO{T}) where {T <: Real}
     D = lmo.da*lmo.db
     
     VA = reshape(lmo.A, lmo.da^2, lmo.oa * lmo.mx)
@@ -79,7 +79,7 @@ function separable_ball_radius(lmo::EfficientBehaviorEntanglementLMO{T}) where {
     return(sqrt((α*β)/(D*(D-1))))
 end
 
-function separable_ball_radius(lmo::EfficientBehaviorSteeringLMO{T}) where {T <: Real}
+function separable_ball_radius(lmo::SteeringLMO{T}) where {T <: Real}
     VB = reshape(lmo.B, lmo.db^2, lmo.ob * lmo.my)
 
     KB = Symmetric(real.(VB' * VB))
@@ -89,6 +89,6 @@ function separable_ball_radius(lmo::EfficientBehaviorSteeringLMO{T}) where {T <:
     return(sqrt(β)/(lmo.db*sqrt(lmo.oa/lmo.mx + lmo.mx*lmo.oa*(lmo.oa-1))))
 end
 
-function separable_ball_radius(lmo::EfficientBehaviorBellLMO{T}) where {T <: Real}
+function separable_ball_radius(lmo::BellLMO{T}) where {T <: Real}
     return()
 end

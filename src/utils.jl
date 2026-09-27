@@ -1,64 +1,80 @@
-function fw_quadratic_f_and_grad(P::AbstractArray{T,2}) where {T<:Real}
-    normp2 = 0.5 * dot(P, P)
-    f = let P=P, normp2=normp2
-        X -> 0.5 * dot(X, X) - dot(P, X) + normp2
-    end
-    grad! = let P=P
-        (storage, X) -> begin
-            @inbounds for i in eachindex(X)
-                storage[i] = X[i] - P[i]
-            end
-        end
-    end
-    return f, grad!
-end
+"""
+    fw_quadratic_f_and_grad(P)
 
-function fw_quadratic_f_and_grad(P::AbstractArray{T,3}) where {T<:Real}
-    normp2 = 0.5 * dot(P, P)
-    f = let P=P, normp2=normp2
-        X -> 0.5 * dot(X, X) - dot(P, X) + normp2
+Return the squared Euclidean distance objective `sum(abs2, X - P)/2`
+and its in-place gradient, for a behavior tensor of any order.
+"""
+function fw_quadratic_f_and_grad(P::AbstractArray{T}) where {T<:Real}
+    f = X -> begin
+        size(X) == size(P) || throw(DimensionMismatch("X and P must have the same size"))
+        # Evaluate residuals directly to avoid cancellation near the target.
+        sum(abs2(X[i] - P[i]) for i in eachindex(X, P)) / 2
     end
-    grad! = let P=P
-        (storage, X) -> begin
-            @inbounds for i in eachindex(X)
-                storage[i] = X[i] - P[i]
-            end
-        end
-    end
-    return f, grad!
-end
-
-function fw_quadratic_f_and_grad(P::AbstractArray{T,4}) where {T<:Real}
-    normp2 = 0.5 * dot(P, P)
-    f = let P=P, normp2=normp2
-        X -> 0.5 * dot(X, X) - dot(P, X) + normp2
-    end
-    grad! = let P=P
-        (storage, X) -> begin
-            @inbounds for i in eachindex(X)
-                storage[i] = X[i] - P[i]
-            end
-        end
+    grad! = (storage, X) -> begin
+        size(storage) == size(X) == size(P) ||
+            throw(DimensionMismatch("gradient, X and P must have the same size"))
+        @. storage = X - P
+        storage
     end
     return f, grad!
 end
 export fw_quadratic_f_and_grad
 
-function fw_quadratic_f_and_grad(P::AbstractArray{T, N}) where {T<:Real, N}
-    normp2 = 0.5 * dot(P, P)
-    f = let P=P, normp2=normp2
-        X -> 0.5 * dot(X, X) - dot(P, X) + normp2
-    end
-    grad! = let P=P
-        (storage, X) -> begin
-            @inbounds for i in eachindex(X)
-                storage[i] = X[i] - P[i]
-            end
-        end
-    end
-    return f, grad!
+# Keep oracle tuning separate from Frank-Wolfe options.
+struct _ConfiguredLMO{L,O} <: FrankWolfe.LinearMinimizationOracle
+    lmo::L
+    options::O
 end
-export fw_quadratic_f_and_grad
+FrankWolfe.compute_extreme_point(lmo::_ConfiguredLMO, C; kwargs...) =
+    FrankWolfe.compute_extreme_point(lmo.lmo, C; kwargs..., lmo.options...)
+
+"""
+    project_behavior(lmo, p; initial=nothing, active_set=nothing, lmo_options=(;), kwargs...)
+
+Fit `p` by a convex combination of behaviors using Frank-Wolfe. The objective
+is half the squared Euclidean distance. Return the FrankWolfe result, including
+`x`, `primal`, `dual_gap`, `status`, and `active_set`.
+
+An optional `initial` behavior and every atom in a reused `active_set` must be
+feasible for this same oracle. Otherwise an oracle atom initializes the solve.
+A reused active set is mutated. `lmo_options` controls the inner optimization;
+remaining keywords are passed to FrankWolfe (e.g. `timeout`, `max_iteration`).
+With alternating oracles, the gap is heuristic and does not certify exclusion.
+"""
+function project_behavior(
+    lmo::FrankWolfe.LinearMinimizationOracle,
+    p::AbstractArray{T};
+    initial=nothing,
+    active_set=nothing,
+    lmo_options::NamedTuple=(;),
+    verbose::Bool=false,
+    lazy::Bool=true,
+    gap_tol::Real=1e-7,
+    target_primal::Real=1e-10,
+    callback=nothing,
+    kwargs...,
+) where {T<:AbstractFloat}
+    all(isfinite, p) || throw(ArgumentError("p must be finite"))
+    oracle = _ConfiguredLMO(lmo, lmo_options)
+    f, grad! = fw_quadratic_f_and_grad(p)
+    if active_set === nothing
+        X0 = initial === nothing ? FrankWolfe.compute_extreme_point(oracle, -p) : copy(initial)
+        size(X0) == size(p) || throw(DimensionMismatch("initial and p must have the same size"))
+        all(isfinite, X0) || throw(ArgumentError("initial must be finite"))
+        active_set = FrankWolfe.ActiveSetQuadraticProductCaching([(one(T), X0)], I, -p)
+    else
+        initial === nothing || throw(ArgumentError("pass either initial or active_set"))
+        size(active_set.x) == size(p) || throw(DimensionMismatch("active set and p must have the same size"))
+        FrankWolfe.update_active_set_quadratic!(active_set, -p)
+    end
+    stop = _early_stop(; gap_tol, target_primal, callback)
+    options = (; line_search=FrankWolfe.Shortstep(one(T)), epsilon=gap_tol,
+               max_iteration=10_000, print_iter=1000, kwargs...)
+    return FrankWolfe.blended_pairwise_conditional_gradient(
+        f, grad!, oracle, active_set; verbose, lazy, callback=stop, options...,
+    )
+end
+export project_behavior
 
 # https://github.com/jmichel7/Combinat.jl
 function _partitions(set::AbstractVector, k)

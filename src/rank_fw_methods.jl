@@ -95,12 +95,12 @@ end
 
 
 """
-    FrankWolfe.compute_extreme_point(lmo::EfficientBehaviorEntanglementLMO, C)
+    FrankWolfe.compute_extreme_point(lmo::SchmidtNumberLMO, C)
 
 SDP-free bounded-Schmidt-rank alternating minimization for trusted measurements.
 """
 function FrankWolfe.compute_extreme_point(
-    lmo::EfficientBehaviorEntanglementLMO{T},
+    lmo::SchmidtNumberLMO{T},
     C::Array{T,4};
     maxiter::Int=10,
     tol::T = sqrt(eps(T)),
@@ -224,7 +224,7 @@ end
 
 
 """
-    FrankWolfe.compute_extreme_point(lmo::EfficientBehaviorSteeringLMO, C)
+    FrankWolfe.compute_extreme_point(lmo::SteeringLMO, C)
 
 Bounded-Schmidt-rank alternating minimization for high-dimensional steering.
 
@@ -238,7 +238,7 @@ In the SDP-step the optimal Alice assemblage is found by solving the SDP
 The eigenvalue problem is solved using the helper function `_half_step`.
 """
 function FrankWolfe.compute_extreme_point(
-    lmo::EfficientBehaviorSteeringLMO{T},
+    lmo::SteeringLMO{T},
     C::Array{T,4};
     maxiter::Int=40,
     tol::T = sqrt(eps(T)),
@@ -359,7 +359,7 @@ end
 
 
 """
-    FrankWolfe.compute_extreme_point(lmo::EfficientBehaviorBellLMO, C)
+    FrankWolfe.compute_extreme_point(lmo::BellLMO, C)
 
 Bounded-Schmidt-rank alternating minimization for high-dimensional Bell 
 non-locality.
@@ -377,7 +377,7 @@ Similarly for the second optimization we solve for fixed τ:
 
 """
 function FrankWolfe.compute_extreme_point(
-    lmo::EfficientBehaviorBellLMO{T},
+    lmo::BellLMO{T},
     C::Array{T,4};
     maxiter::Int=40,
     tol::T = sqrt(eps(T)),
