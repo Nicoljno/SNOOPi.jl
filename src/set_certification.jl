@@ -10,9 +10,11 @@ For rank > 1, `sep=true` refers to the oracle's set, not separability.
 
 For `SchmidtNumberLMO`, the default is a conservative ball around the behavior
 of the maximally mixed state, relative to the measurement map's affine image.
-The center and affine-space condition are checked numerically. For other
-oracles supply a proven `radius` about `p_0` in an affine space containing `p`
-and all active-set atoms. Feasibility of supplied atoms is the caller's responsibility.
+For `BellLMO`, the default is a local ball about uniform noise in the normalized
+no-signaling affine space. The center and affine-space conditions are checked
+numerically. For other oracles supply a proven `radius` about `p_0` in an affine
+space containing `p` and all active-set atoms. Feasibility of supplied atoms is
+the caller's responsibility.
 All results use floating-point tolerances, not interval-certified arithmetic.
 Remaining keywords are passed to `project_behavior`.
 """
@@ -30,7 +32,7 @@ function set_certification(
     size(p) == size(p_0) || throw(DimensionMismatch("p and p_0 must have the same size"))
     all(isfinite, p) && all(isfinite, p_0) || throw(ArgumentError("behaviors must be finite"))
     certify_test > 0 || throw(ArgumentError("certify_test must be positive"))
-    isfinite(ϵ_0) && isfinite(ϵ_1) && 0 <= ϵ_1 < ϵ_0 ||
+    isfinite(T(ϵ_0)) && isfinite(T(ϵ_1)) && 0 <= T(ϵ_1) < T(ϵ_0) ||
         throw(ArgumentError("require finite 0 ≤ ϵ_1 < ϵ_0"))
     r_th = radius === nothing ? _certification_radius(lmo, p, p_0) : T(radius)
     isfinite(r_th) && r_th > 0 || throw(ArgumentError("radius must be finite and positive"))
@@ -38,7 +40,7 @@ function set_certification(
     r_list, ϵ_list = T[], T[]
     res = nothing
     for _ in 1:certify_test
-        target = (one(T) + ϵ) * p - ϵ * p_0
+        target = p + ϵ * (p - p_0)
         res = project_behavior(lmo, target;
             initial=active_set === nothing ? p_0 : nothing, active_set, kwargs...)
         active_set = res.active_set
@@ -97,6 +99,50 @@ This need not be the largest behavior-space ball. The Gram matrix has size
 `length(behavior)^2`, so this helper is intended for modest measurement sets.
 """
 separable_ball_radius(lmo::SchmidtNumberLMO) = _separable_ball(lmo).radius
+
+"""
+    separable_ball_radius(lmo::BellLMO)
+
+Conservative Euclidean radius of a local ball around uniform noise
+`p₀[a,b,x,y] = 1/(oa*ob)`, relative to the normalized no-signaling affine
+space in full probability coordinates. Valid for every rank `k ≥ 1`.
+With `dA = mx*(oa-1)` and `dB = my*(ob-1)`, the radius is
+`1/sqrt(oa*ob*(dA/my + dB/mx + dA*dB))`.
+The all-single-outcome scenario has no nontrivial affine ball and is rejected.
+
+To see the bound, average uniformly over local deterministic vertices `v`.
+Their center is `p₀` and centered covariance is `G`. For a no-signaling tangent
+`δ`, the weights `(1 + dot(G⁺*(v-p₀), δ))/n` reconstruct `p₀+δ` and sum to one.
+Symmetry makes `norm(G⁺*(v-p₀))² = tr(G⁺)` independent of `v`; thus all weights
+are nonnegative when `norm(δ) ≤ 1/sqrt(tr(G⁺))`. The nonzero covariance
+eigenvalues are `my/(oa*ob)`, `mx/(oa*ob)`, and `1/(oa*ob)`, with multiplicities
+`dA`, `dB`, and `dA*dB`. The formula needs no vertex enumeration or Gram matrix.
+"""
+function separable_ball_radius(lmo::BellLMO{T}) where {T}
+    oa, ob, mx, my = T(lmo.oa), T(lmo.ob), T(lmo.mx), T(lmo.my)
+    dA, dB = mx * (oa - 1), my * (ob - 1)
+    inverse_radius_squared = oa * ob * (dA / my + dB / mx + dA * dB)
+    inverse_radius_squared > 0 ||
+        throw(ArgumentError("the single-outcome model has no nontrivial affine ball"))
+    return inv(sqrt(inverse_radius_squared))
+end
+
+function _certification_radius(lmo::BellLMO{T}, p, p_0) where {T}
+    size(p) == _behavior_size(lmo) || throw(DimensionMismatch("p must match the oracle"))
+    tol = 100 * eps(T) * length(p) * max(one(T), norm(p))
+    center = inv(T(lmo.oa) * T(lmo.ob))
+    norm(p_0 .- center) <= tol ||
+        throw(ArgumentError("default Bell ball requires uniform noise as p_0"))
+    normalization = sum(p; dims=(1,2))
+    norm(normalization .- one(T)) <= tol ||
+        throw(ArgumentError("p must be normalized for every setting pair"))
+    alice = sum(p; dims=2)
+    bob = sum(p; dims=1)
+    norm(alice .- alice[:,:,:,[1]]) <= tol &&
+        norm(bob .- bob[:,:,[1],:]) <= tol ||
+        throw(ArgumentError("p lies outside the no-signaling affine space"))
+    return separable_ball_radius(lmo)
+end
 
 function _certification_radius(lmo::SchmidtNumberLMO{T}, p, p_0) where {T}
     size(p) == _behavior_size(lmo) || throw(DimensionMismatch("p must match the oracle"))
