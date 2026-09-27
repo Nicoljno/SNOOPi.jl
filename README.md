@@ -163,10 +163,10 @@ this package.
 The [documentation website](https://nicoljno.github.io/SNOOPJ.jl/dev/) contains
 workflow, scenario, and certification guides, along with the API reference.
 Its home page is generated from this README. To build it locally from the
-repository root:
+repository root, use Julia 1.11 or newer:
 
 ```sh
-julia --startup-file=no --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=docs docs/make.jl
 ```
 
