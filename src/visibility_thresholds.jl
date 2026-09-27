@@ -1,157 +1,82 @@
 """
-    visibility_threshold(lmo, p, p_noise, v0 = one(T); digits, ϵ)
+    visibility_threshold(lmo, p, p_noise, v0=one(T); digits=5, ϵ=0.001, kwargs...)
 
-Find the critical visibility v* such that `v*·p_clean + (1-v*)·p_noise` lies on the
-boundary of the feasible set encoded by `lmo`.
+Estimate a noise-line boundary using repeated projections and witness crossings.
+Recover the clean behavior as `(p - (1-v0)*p_noise)/v0`; `p_noise` must be
+feasible for `lmo`. Return `(visibility_estimate, witness, last_fw_result)`.
+An all-zero witness means no separating direction was found.
 
-`p_clean` is extracted from `p` at starting visibility `v0`:
-    p_clean = (p - (1 - v0)·p_noise) / v0
-
-Returns `(v_crit, witness, last_fw_result)`.
+Alternating oracles give support estimates, not upper bounds: neither the
+witness nor the returned visibility certifies exclusion from the full set.
+`max_steps` bounds the outer search; remaining keywords go to `project_behavior`.
+`ϵ` probes just above the last crossing. `verbose=false` produces no progress output.
 """
 function visibility_threshold(
     lmo::FrankWolfe.LinearMinimizationOracle,
     p::AbstractArray{T},
     p_noise::AbstractArray{T},
-    v0::T = one(T);
-    digits::Int = 5,
-    ϵ::T = T(0.001),
-    verbose::Bool = true,
-    lazy::Bool = true,
-    ) where {T <: Real}
-
-    @assert zero(T) < v0 <= one(T)
-    X0 = copy(p_noise)
-    p_clean = zeros(T, size(p))
-    v_init = copy(v0)
-    p_clean .= (p - (one(T) - v_init) * p_noise) / v_init
-    tol = T(10.0)^(-digits)
-    v_old = typemax(T)
-    W = zeros(T, size(p))
-    best_v0 = one(T)
-    best_W = W
+    v0::T=one(T);
+    digits::Int=5,
+    ϵ::T=T(0.001),
+    max_steps::Int=100,
+    verbose::Bool=false,
+    lazy::Bool=true,
+    kwargs...,
+) where {T<:AbstractFloat}
+    zero(T) < v0 <= one(T) || throw(ArgumentError("v0 must lie in (0,1]"))
+    size(p) == size(p_noise) || throw(DimensionMismatch("p and p_noise must have the same size"))
+    all(isfinite, p) && all(isfinite, p_noise) || throw(ArgumentError("behaviors must be finite"))
+    digits > 0 || throw(ArgumentError("digits must be positive"))
+    isfinite(ϵ) && ϵ > 0 || throw(ArgumentError("ϵ must be finite and positive"))
+    max_steps > 0 || throw(ArgumentError("max_steps must be positive"))
+    p_clean = (p - (one(T) - v0) * p_noise) / v0
+    tol = T(10)^(-digits)
+    best_v = one(T)
+    best_W = zeros(T, size(p))
     active_set = nothing
     res = nothing
-    while abs(v0 - v_old) > tol
-        v_old = v0
-        v_trial = min(v0 + ϵ, one(T))
-        p_cur = p_clean * v_trial + (1 - v_trial) * p_noise
-        f, grad! = fw_quadratic_f_and_grad(p_cur)
-
-        if active_set === nothing
-            active_set = FrankWolfe.ActiveSetQuadraticProductCaching(
-                [(one(T), X0)], I, -p_cur
-            )
-        else
-            FrankWolfe.update_active_set_quadratic!(active_set, -p_cur)
+    # Start with the clean endpoint even if p was supplied at a lower visibility.
+    v = one(T)
+    for _ in 1:max_steps
+        trial = min(v + ϵ, one(T))
+        target = trial * p_clean + (one(T) - trial) * p_noise
+        res = project_behavior(lmo, target;
+            initial=active_set === nothing ? p_noise : nothing,
+            active_set, verbose, lazy, kwargs...)
+        active_set = res.active_set
+        res.status == FrankWolfe.STATUS_TIMEOUT && break
+        # With a heuristic oracle even this separation test is only an estimate.
+        isfinite(res.dual_gap) && res.dual_gap < res.primal || break
+        W = target - res.x
+        β = max(dot(W, res.v), dot(W, res.x))
+        val_noise = dot(W, p_noise)
+        denominator = dot(W, p_clean) - val_noise
+        denominator > eps(T) * max(one(T), norm(W) * norm(p_clean - p_noise)) || break
+        crossing = clamp((β - val_noise) / denominator, zero(T), one(T))
+        if crossing < best_v
+            best_v = crossing
+            best_W = copy(W)
         end
-        res = FrankWolfe.blended_pairwise_conditional_gradient(
-            f,
-            grad!,
-            lmo,
-            active_set;
-            verbose=verbose,
-            line_search=FrankWolfe.Shortstep(one(T)),
-            lazy=lazy,
-            print_iter=10^5,
-            max_iteration=10^8,
-            callback=SteeringDetection._early_stop(),
-       )
-
-        x, _, primal, dual_gap, status, _, _ = res
-        if status == FrankWolfe.STATUS_TIMEOUT
-            break
-        end
-
-        if dual_gap < primal
-            W = p_cur - x
-            β = dot(W, res.v)
-            val_clean = sum(W .* p_clean)
-            val_noise = sum(W .* p_noise)
-            v0 = clamp((β - val_noise) / (val_clean - val_noise), zero(T), one(T))
-            println(v0)
-            if v0 < best_v0 && β < val_clean
-                best_v0 = v0
-                best_W = W
-            end
-        else
-            return best_v0, best_W, res
-        end
+        abs(crossing - v) <= tol && break
+        v = crossing
     end
-    return best_v0, best_W, res
+    return best_v, best_W, res
 end
 export visibility_threshold
 
 """
-    visibility_threshold(lmo_factory, k_range, p, p_noise, v0 = one(T); digits, time_limit, ϵ)
+    visibility_threshold(lmo_factory, k_range, p, p_noise, v0=one(T); kwargs...)
 
-Sweep `k` over `k_range`, creating `lmo_factory(k)` for each value, and find the
-critical visibility for each k using a lightweight primal-gap bisection.
- 
-Returns `Vector{Tuple{Int,T}}` of `(k, v_crit)` pairs.
+Run the same visibility estimator for each `lmo_factory(k)`. Return `(k, v)`
+pairs; each rank uses its own active set.
 """
 function visibility_threshold(
     lmo_factory,
     k_range::AbstractVector{Int},
     p::AbstractArray{T},
     p_noise::AbstractArray{T},
-    v0::T = one(T);
-    digits::Int = 5,
-    ϵ::T = T(0.001),
-    verbose::Bool = true,
-    lazy::Bool = true,
-    ) where {T <: Real}
-
-    @assert zero(T) < v0 <= one(T)
-    p_clean = zeros(T, size(p))
-    p_clean .= (p - (one(T) - v0) * p_noise) / v0
-    tol = T(10.0)^(-digits)
-    results = Vector{Tuple{Int, T}}()
-
-    for k in k_range
-        lmo = lmo_factory(k)
-        X0 = copy(p_noise)
-        best_v0 = one(T)
-        v_trial = v0
-        primal = zero(T)
-        active_set = nothing
-
-        while v_trial > tol
-            p_cur = p_clean * v_trial + (1 - v_trial) * p_noise
-            f, grad! = fw_quadratic_f_and_grad(p_cur)
-
-            if active_set === nothing
-                active_set = FrankWolfe.ActiveSetQuadraticProductCaching(
-                    [(one(T), X0)], I, -p_cur
-                )
-            else
-                FrankWolfe.update_active_set_quadratic!(active_set, -p_cur)
-            end
-
-            res = FrankWolfe.blended_pairwise_conditional_gradient(
-                f,
-                grad!,
-                lmo,
-                active_set;
-                verbose=verbose,
-                line_search=FrankWolfe.Shortstep(one(T)),
-                lazy=lazy,
-                print_iter=10^5,
-                max_iteration=10^8,
-                callback=SteeringDetection._early_stop(),
-            )
-            _, _, primal, dual_gap, status, _, _ = res
-            if status == FrankWolfe.STATUS_TIMEOUT
-                break
-            end
-            if dual_gap < primal
-                best_v0 = v_trial
-                v_trial = max(v_trial - primal - ϵ, zero(T))
-            else
-                break
-            end
-        end
-        push!(results, (k, best_v0))
-    end
-    return results
+    v0::T=one(T);
+    kwargs...,
+) where {T<:AbstractFloat}
+    return [(k, first(visibility_threshold(lmo_factory(k), p, p_noise, v0; kwargs...))) for k in k_range]
 end
