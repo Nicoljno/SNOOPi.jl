@@ -1,3 +1,8 @@
+name = "SNOOPJ"
+uuid = "19b1bab9-1fb4-44c6-9beb-2995b6f5c59e"
+version = "0.1.0"
+authors = ["Nicola <nicolaide@hotmail.it>"]
+
 [deps]
 FrankWolfe = "f55ce6ea-fdc5-4628-88c5-0087fe54bd30"
 JuMP = "4076af6c-e467-56ae-b986-b466b2749572"
