@@ -1,8 +1,26 @@
 # SNOOPJ.jl
 
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://nicoljno.github.io/SNOOPJ.jl/dev/)
+[![CI](https://github.com/Nicoljno/SNOOPJ.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/Nicoljno/SNOOPJ.jl/actions/workflows/CI.yml?query=branch%3Amain)
+
 Fit quantum behaviors by convex combinations of bounded-Schmidt-rank atoms,
 using Frank–Wolfe and alternating linear minimization oracles. The four scenarios
 share `project_behavior`, `visibility_threshold`, and `set_certification`.
+
+## Installation
+
+Install the development version from GitHub:
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/Nicoljno/SNOOPJ.jl", rev="main")
+```
+
+To work on a local checkout instead, run `julia --project` in the repository
+and then `using Pkg; Pkg.instantiate()`. CI tests the latest stable Julia 1.x
+on Linux and Windows.
+
+## Scenarios
 
 | Scenario | Oracle (qualified, not exported) | Trusted measurements |
 | --- | --- | --- |
@@ -23,8 +41,8 @@ settings are positive. Schmidt-number and steering constructors infer dimensions
 
 At `k=1` the bipartite sets are separable, unsteerable, and local behaviors;
 the trusted multipartite set is biseparable. Larger `k` bounds the Schmidt rank
-of individual atoms; convex mixtures have bounded Schmidt number. The multipartite oracle takes the union
-across **all bipartitions**. Trusted cuts cap `k` by both group dimensions;
+of individual atoms; convex mixtures have bounded Schmidt number. The
+multipartite oracle takes the union across **all bipartitions**. Trusted cuts cap `k` by both group dimensions;
 steering cuts cap it by the trusted group's dimension. Only `groups=2` is
 supported. For `k>1` this union is a different set from the biseparable set.
 
@@ -43,9 +61,9 @@ bipartite oracle. All variants use the same projection and post-processing APIs.
 
 ## Example
 
-From this repository, run `julia --project` and instantiate once with
-`using Pkg; Pkg.instantiate()`. Then:
+After installing the package:
 
+<!-- example: readme -->
 ```julia
 using SNOOPJ, LinearAlgebra, Random
 
@@ -139,3 +157,19 @@ rules, dense spectral minima, local/quantum CHSH bounds, tensor-ordering
 references, and enumerated local decompositions at the Bell ball's boundary.
 The legacy `SteeringDetection.jl/` tree is contextual material, not loaded by
 this package.
+
+## Documentation
+
+The [documentation website](https://nicoljno.github.io/SNOOPJ.jl/dev/) contains
+workflow, scenario, and certification guides, along with the API reference.
+Its home page is generated from this README. To build it locally from the
+repository root:
+
+```sh
+julia --startup-file=no --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+julia --startup-file=no --project=docs docs/make.jl
+```
+
+Open `docs/build/index.html` in a browser. The build runs the marked README
+example, the manual's examples, and doctests. Maintainer instructions for CI
+and GitHub Pages are in [docs/README.md](https://github.com/Nicoljno/SNOOPJ.jl/blob/main/docs/README.md).

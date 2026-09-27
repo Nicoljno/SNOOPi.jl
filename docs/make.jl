@@ -5,6 +5,8 @@ DocMeta.setdocmeta!(SNOOPJ, :DocTestSetup, :(using SNOOPJ); recursive=true)
 
 # README.md is the single source for both the repository and website home page.
 readme = read(joinpath(@__DIR__, "..", "README.md"), String)
+# Marked Julia fences remain readable on GitHub and execute in the website build.
+readme = replace(readme, "<!-- example: readme -->\n```julia" => "```@example readme")
 index_path = joinpath(@__DIR__, "src", "index.md")
 open(index_path, "w") do io
     println(io, """
@@ -31,6 +33,11 @@ makedocs(;
     warnonly=false,
     pages=[
         "Home" => "index.md",
+        "Manual" => [
+            "Fitting behaviors" => "workflow.md",
+            "Scenarios and trust" => "scenarios.md",
+            "Membership certification" => "certification.md",
+        ],
         "API reference" => "api.md",
     ],
 )
