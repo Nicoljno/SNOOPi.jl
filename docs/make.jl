@@ -39,5 +39,6 @@ makedocs(;
             "Membership certification" => "certification.md",
         ],
         "API reference" => "api.md",
+        "Maintainer guide" => "development.md",
     ],
 )
