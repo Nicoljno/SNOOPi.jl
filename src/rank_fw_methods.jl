@@ -14,7 +14,8 @@ Larger problems are solved matrix-free with KrylovKit.
 Returns `(factor, value)`, where `factor` is the normalized `d×k` minimum
 eigenvector and `value` is its eigenvalue.
 
-For matrix-free solves, `initial_factor` is used as the Krylov starting vector.
+For matrix-free solves, a nonzero `initial_factor` is perturbed slightly using
+`rng` so an invariant excited eigenspace cannot trap the Krylov iteration.
 If it is omitted or zero, a random starting vector is generated using `rng`.
 """
 function _half_step(
@@ -77,8 +78,14 @@ function _half_step(
 
     has_initial_factor =
         initial_factor !== nothing && !all(iszero, initial_factor)
-    initial_vector = has_initial_factor ?
-        vec(copy(initial_factor)) : randn(rng, Complex{T}, dimension)
+    initial_vector = randn(rng, Complex{T}, dimension)
+    if has_initial_factor
+        # A residual test alone cannot distinguish a minimum eigenvector from
+        # an excited eigenvector. Retain a component outside the warm-start
+        # invariant subspace, well above the eigensolver tolerance.
+        initial_vector .*= T(0.01) * norm(initial_factor) / norm(initial_vector)
+        initial_vector .+= vec(initial_factor)
+    end
 
     values, vectors, info = KrylovKit.eigsolve(
         linear_map,
