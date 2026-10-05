@@ -1,6 +1,5 @@
 """
-    set_certification(lmo, p, p_0; radius=nothing, certify_test=100,
-                      ϵ_0=1000, ϵ_1=0, kwargs...)
+    set_certification(lmo, p, p_0; radius=nothing, certify_test=100, ϵ_0=1000, ϵ_1=0, kwargs...)
 
 Try to establish membership by extrapolating beyond `p` from a known ball
 center `p_0`. If a feasible approximation `x` to `(1+ϵ)p - ϵ*p_0` satisfies
@@ -122,8 +121,7 @@ function separable_ball_radius(lmo::BellLMO{T}) where {T}
     oa, ob, mx, my = T(lmo.oa), T(lmo.ob), T(lmo.mx), T(lmo.my)
     dA, dB = mx * (oa - 1), my * (ob - 1)
     inverse_radius_squared = oa * ob * (dA / my + dB / mx + dA * dB)
-    inverse_radius_squared > 0 ||
-        throw(ArgumentError("the single-outcome model has no nontrivial affine ball"))
+    inverse_radius_squared > 0 || throw(ArgumentError("the single-outcome model has no nontrivial affine ball"))
     return inv(sqrt(inverse_radius_squared))
 end
 
@@ -131,15 +129,12 @@ function _certification_radius(lmo::BellLMO{T}, p, p_0) where {T}
     size(p) == _behavior_size(lmo) || throw(DimensionMismatch("p must match the oracle"))
     tol = 100 * eps(T) * length(p) * max(one(T), norm(p))
     center = inv(T(lmo.oa) * T(lmo.ob))
-    norm(p_0 .- center) <= tol ||
-        throw(ArgumentError("default Bell ball requires uniform noise as p_0"))
+    norm(p_0 .- center) <= tol || throw(ArgumentError("default Bell ball requires uniform noise as p_0"))
     normalization = sum(p; dims=(1,2))
-    norm(normalization .- one(T)) <= tol ||
-        throw(ArgumentError("p must be normalized for every setting pair"))
+    norm(normalization .- one(T)) <= tol || throw(ArgumentError("p must be normalized for every setting pair"))
     alice = sum(p; dims=2)
     bob = sum(p; dims=1)
-    norm(alice .- alice[:,:,:,[1]]) <= tol &&
-        norm(bob .- bob[:,:,[1],:]) <= tol ||
+    norm(alice .- alice[:,:,:,[1]]) <= tol && norm(bob .- bob[:,:,[1],:]) <= tol ||
         throw(ArgumentError("p lies outside the no-signaling affine space"))
     return separable_ball_radius(lmo)
 end
@@ -148,13 +143,10 @@ function _certification_radius(lmo::SchmidtNumberLMO{T}, p, p_0) where {T}
     size(p) == _behavior_size(lmo) || throw(DimensionMismatch("p must match the oracle"))
     ball = _separable_ball(lmo)
     tol = 100 * eps(T) * length(p) * max(one(T), norm(p))
-    norm(p_0 - ball.center) <= tol ||
-        throw(ArgumentError("default ball requires the maximally mixed behavior as p_0"))
+    norm(p_0 - ball.center) <= tol || throw(ArgumentError("default ball requires the maximally mixed behavior as p_0"))
     delta = vec(p - p_0)
-    norm(delta - ball.basis * (ball.basis' * delta)) <= tol ||
-        throw(ArgumentError("p lies outside the measurement map's affine image"))
+    norm(delta - ball.basis * (ball.basis' * delta)) <= tol || throw(ArgumentError("p lies outside the measurement map's affine image"))
     return ball.radius
 end
 
-_certification_radius(lmo, p, p_0) = throw(ArgumentError(
-    "no default ball is implemented for this oracle; supply a proven radius about p_0"))
+_certification_radius(lmo, p, p_0) = throw(ArgumentError("no default ball is implemented for this oracle; supply a proven radius about p_0"))

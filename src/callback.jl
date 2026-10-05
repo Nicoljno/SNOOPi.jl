@@ -8,12 +8,9 @@ function _early_stop(;
     shortcut_scale::Real = 5,
     callback = nothing,
 )
-    isfinite(gap_tol) && gap_tol >= 0 ||
-        throw(ArgumentError("gap_tol must be finite and nonnegative"))
-    isfinite(target_primal) && target_primal >= 0 ||
-        throw(ArgumentError("target_primal must be finite and nonnegative"))
-    isfinite(shortcut_scale) && shortcut_scale >= 1 ||
-        throw(ArgumentError("shortcut_scale must be finite and at least 1"))
+    isfinite(gap_tol) && gap_tol >= 0 || throw(ArgumentError("gap_tol must be finite and nonnegative"))
+    isfinite(target_primal) && target_primal >= 0 || throw(ArgumentError("target_primal must be finite and nonnegative"))
+    isfinite(shortcut_scale) && shortcut_scale >= 1 || throw(ArgumentError("shortcut_scale must be finite and at least 1"))
 
     return function stop(state, args...)
         if callback !== nothing && callback(state, args...) === false
@@ -25,8 +22,7 @@ function _early_stop(;
 
         small_primal = isfinite(primal) && primal <= target_primal
         small_gap = valid_gap && gap <= gap_tol
-        shortcut_stop = shortcut && isfinite(primal) && valid_gap &&
-                        primal > shortcut_scale * gap
+        shortcut_stop = shortcut && isfinite(primal) && valid_gap && primal > shortcut_scale * gap
 
         return !(small_primal || small_gap || shortcut_stop)
     end

@@ -1,6 +1,5 @@
 """
-    _half_step(left_ops, right_ops; initial_factor, exact_threshold=128, tol,
-               rng, verbose=false)
+    _half_step(left_ops, right_ops; initial_factor, exact_threshold=128, tol, rng, verbose=false)
 
 Find the minimum eigenpair of the Hermitian map
 
@@ -285,8 +284,7 @@ function FrankWolfe.compute_extreme_point(
             for y in 1:lmo.my, b in 1:lmo.ob
                 @views RBR = lmo.R' * BT[:, :, b, y] * lmo.R
                 for x in 1:lmo.mx, a in 1:lmo.oa
-                    @views lmo.SA[:, :, a, x] .+=
-                        C[a, b, x, y] .* RBR
+                    @views lmo.SA[:, :, a, x] .+= C[a, b, x, y] .* RBR
                 end
             end
 
@@ -379,7 +377,7 @@ function FrankWolfe.compute_extreme_point(
     verbose::Bool=false,
 ) where {T<:Real}
     _check_oracle_call(lmo, C, maxiter, restarts, tol, exact_threshold)
-    
+
     best_val = T(Inf)
     best_τ = copy(lmo.τ)
     best_σ = copy(lmo.σ)
@@ -415,8 +413,7 @@ function FrankWolfe.compute_extreme_point(
             for y in 1:lmo.my, b in 1:lmo.ob
                 σby = @view lmo.σ[:, :, b, y]
                 for x in 1:lmo.mx, a in 1:lmo.oa
-                    @views lmo.SA[:, :, a, x] .+=
-                        C[a, b, x, y] .* σby
+                    @views lmo.SA[:, :, a, x] .+= C[a, b, x, y] .* σby
                 end
             end
             _solve_effects!(lmo.τ, A_model, τ_variables, lmo.SA)
@@ -460,8 +457,7 @@ function FrankWolfe.compute_extreme_point(
     for y in 1:lmo.my, b in 1:lmo.ob
         best_σby = @view best_σ[:,:,b,y]
         for x in 1:lmo.mx, a in 1:lmo.oa
-            @views behavior[a, b, x, y] =
-                real(dot(best_τ[:, :, a, x], best_σby))
+            @views behavior[a, b, x, y] = real(dot(best_τ[:, :, a, x], best_σby))
         end
     end
 

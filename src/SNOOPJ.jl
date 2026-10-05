@@ -1,11 +1,11 @@
 module SNOOPJ
 
+using FrankWolfe
 using Ket
 using KrylovKit
-using LinearAlgebra
-using FrankWolfe
-using Random
 using JuMP
+using LinearAlgebra
+using Random
 
 include("types.jl")
 include("utils.jl")

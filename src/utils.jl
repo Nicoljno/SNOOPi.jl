@@ -11,8 +11,7 @@ function fw_quadratic_f_and_grad(P::AbstractArray{T}) where {T<:Real}
         sum(abs2(X[i] - P[i]) for i in eachindex(X, P)) / 2
     end
     grad! = (storage, X) -> begin
-        size(storage) == size(X) == size(P) ||
-            throw(DimensionMismatch("gradient, X and P must have the same size"))
+        size(storage) == size(X) == size(P) || throw(DimensionMismatch("gradient, X and P must have the same size"))
         @. storage = X - P
         storage
     end
@@ -25,8 +24,7 @@ struct _ConfiguredLMO{L,O} <: FrankWolfe.LinearMinimizationOracle
     lmo::L
     options::O
 end
-FrankWolfe.compute_extreme_point(lmo::_ConfiguredLMO, C; kwargs...) =
-    FrankWolfe.compute_extreme_point(lmo.lmo, C; kwargs..., lmo.options...)
+FrankWolfe.compute_extreme_point(lmo::_ConfiguredLMO, C; kwargs...) = FrankWolfe.compute_extreme_point(lmo.lmo, C; kwargs..., lmo.options...)
 
 """
     project_behavior(lmo, p; initial=nothing, active_set=nothing, lmo_options=(;), kwargs...)
@@ -68,11 +66,8 @@ function project_behavior(
         FrankWolfe.update_active_set_quadratic!(active_set, -p)
     end
     stop = _early_stop(; gap_tol, target_primal, callback)
-    options = (; line_search=FrankWolfe.Shortstep(one(T)), epsilon=gap_tol,
-               max_iteration=10_000, print_iter=1000, kwargs...)
-    return FrankWolfe.blended_pairwise_conditional_gradient(
-        f, grad!, oracle, active_set; verbose, lazy, callback=stop, options...,
-    )
+    options = (; line_search=FrankWolfe.Shortstep(one(T)), epsilon=gap_tol, max_iteration=10_000, print_iter=1000, kwargs...)
+    return FrankWolfe.blended_pairwise_conditional_gradient(f, grad!, oracle, active_set; verbose, lazy, callback=stop, options...)
 end
 export project_behavior
 
@@ -101,16 +96,13 @@ end
 # Convert (i₁, i₂, ..., iₙ) into one index.
 @inline function flatten_last(indices, sizes)
     idx = 1
-
     @inbounds for q in eachindex(sizes)
         idx = (idx - 1) * sizes[q] + indices[q]
     end
-
     return idx
 end
 
 function group_dims(C, partition)
-
     N = ndims(C) ÷ 2
     part_a, part_b = partition
     # reverse the order of the permutation to ensure that permutation is consistent with
@@ -148,20 +140,16 @@ function ungroup_dims(
     return permutedims(C_permuted, invperm(perm))
 end
 
-
 function kron_group(Ms, group, dim)
-
     # Dimensions of the resulting Array{eltype(Ms[1]),4}
-    
+
     osizes = [size(Ms[q], 3) for q in group]
     msizes = [size(Ms[q], 4) for q in group]
 
     no = prod(osizes)
     nm = prod(msizes)
 
-    result = Array{eltype(Ms[first(group)]),4}(
-        undef, dim, dim, no, nm
-    )
+    result = Array{eltype(Ms[first(group)]),4}(undef, dim, dim, no, nm)
 
     for O in CartesianIndices(Tuple(osizes))
         oindices = Tuple(O)
@@ -174,9 +162,7 @@ function kron_group(Ms, group, dim)
             # Kronecker product in the order specified by `group`
             q = first(group)
 
-            K = Matrix(
-                view(Ms[q], :, :, oindices[1], mindices[1])
-            )
+            K = Matrix(view(Ms[q], :, :, oindices[1], mindices[1]))
 
             for position in 2:length(group)
                 q = group[position]

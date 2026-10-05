@@ -40,9 +40,7 @@ function visibility_threshold(
     for _ in 1:max_steps
         trial = min(v + ϵ, one(T))
         target = trial * p_clean + (one(T) - trial) * p_noise
-        res = project_behavior(lmo, target;
-            initial=active_set === nothing ? p_noise : nothing,
-            active_set, verbose, lazy, kwargs...)
+        res = project_behavior(lmo, target; initial=active_set === nothing ? p_noise : nothing, active_set, verbose, lazy, kwargs...)
         active_set = res.active_set
         res.status == FrankWolfe.STATUS_TIMEOUT && break
         # With a heuristic oracle even this separation test is only an estimate.

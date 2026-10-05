@@ -1,7 +1,5 @@
 """
-    SchmidtNumberLMO{T}(
-        mx, my, oa, ob, da, db, k, A, B,
-    )
+    SchmidtNumberLMO{T}(mx, my, oa, ob, da, db, k, A, B)
 
 Workspace for the matrix-free bounded-Schmidt-rank entanglement LMO.
 
@@ -21,19 +19,19 @@ SA::Array{Complex{T},4}: k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R
 SB::Array{Complex{T},4}: k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * (L' * A[:,:,a,x] * L)
 """
 struct SchmidtNumberLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
-    mx::Int      # Alice settings
-    my::Int      # Bob settings
-    oa::Int      # Alice outcomes
-    ob::Int      # Bob outcomes
-    da::Int       # local Hilbert-space dimension
-    db::Int       # local Hilbert-space dimension
-    k::Int       # maximum Schmidt rank
+    mx::Int                  # Alice settings
+    my::Int                  # Bob settings
+    oa::Int                  # Alice outcomes
+    ob::Int                  # Bob outcomes
+    da::Int                  # local Hilbert-space dimension
+    db::Int                  # local Hilbert-space dimension
+    k::Int                   # maximum Schmidt rank
 
-    A::Array{Complex{T},4}  # A[:, :, a, x] is da×da
-    B::Array{Complex{T},4}  # B[:, :, b, y] is db×db
+    A::Array{Complex{T},4}   # A[:, :, a, x] is da×da
+    B::Array{Complex{T},4}   # B[:, :, b, y] is db×db
 
-    L::Array{Complex{T},2}  # da×k left matrix in Schmidt decomposition
-    R::Array{Complex{T},2}  # db×k right matrix in Schmidt decomposition
+    L::Array{Complex{T},2}   # da×k left matrix in Schmidt decomposition
+    R::Array{Complex{T},2}   # db×k right matrix in Schmidt decomposition
     TL::Array{Complex{T},2}  # k×k Gauge matrix
 
     SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
@@ -64,9 +62,7 @@ function SchmidtNumberLMO{T}(
     SA = zeros(Complex{T}, k, k, oa, mx)
     SB = zeros(Complex{T}, k, k, ob, my)
 
-    return SchmidtNumberLMO{T}(
-        mx, my, oa, ob, da, db, k, A, B, L, R, TL, SA, SB
-    )
+    return SchmidtNumberLMO{T}(mx, my, oa, ob, da, db, k, A, B, L, R, TL, SA, SB)
 end
 
 struct MultipartiteLMO{N, T<:Real, L<:FrankWolfe.LinearMinimizationOracle} <: FrankWolfe.LinearMinimizationOracle
@@ -77,9 +73,7 @@ struct MultipartiteLMO{N, T<:Real, L<:FrankWolfe.LinearMinimizationOracle} <: Fr
 end
 
 """
-    MultipartiteLMO(
-        dims, Ms, k; scenario=:entanglement, groups=2, optimizer=Ket.Hypatia.Optimizer
-    )
+    MultipartiteLMO(dims, Ms, k; scenario=:entanglement, groups=2, optimizer=Hypatia.Optimizer)
 
 Input:
 - dims::NTuple{N, Int}: local Hilbert-space dimensions
@@ -141,17 +135,17 @@ end
 
 
 struct SteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
-    mx::Int      # Alice settings
-    my::Int      # Bob settings
-    oa::Int      # Alice outcomes
-    ob::Int      # Bob outcomes
-    db::Int      # Bob local Hilbert-space dimension
-    k::Int       # maximum Schmidt rank
+    mx::Int                  # Alice settings
+    my::Int                  # Bob settings
+    oa::Int                  # Alice outcomes
+    ob::Int                  # Bob outcomes
+    db::Int                  # Bob local Hilbert-space dimension
+    k::Int                   # maximum Schmidt rank
 
-    τ::Array{Complex{T},4}  # τ[:, :, a, x] is k×k
-    B::Array{Complex{T},4}  # B[:, :, b, y] is db×db
+    τ::Array{Complex{T},4}   # τ[:, :, a, x] is k×k
+    B::Array{Complex{T},4}   # B[:, :, b, y] is db×db
 
-    R::Array{Complex{T},2}  # db×k right matrix in Schmidt decomposition
+    R::Array{Complex{T},2}   # db×k right matrix in Schmidt decomposition
 
     SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * (R' * B[:,:,b,y]ᵀ * R)
     SB::Array{Complex{T},4}  # k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * τ[:,:,a,x]
@@ -162,10 +156,7 @@ struct SteeringLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
 end
 
 """
-    SteeringLMO{T}(
-        mx, my, oa, ob, db, k, B;
-        optimizer=Ket.Hypatia.Optimizer
-    )
+    SteeringLMO{T}(mx, my, oa, ob, db, k, B; optimizer=Hypatia.Optimizer)
 
 Inputs:
 - mx::Int: number of Alice's settings
@@ -175,7 +166,7 @@ Inputs:
 - db::Int: Bob's local Hilbert-space dimension
 - k::Int: maximum Schmidt rank
 - B::Array{Complex{T},4}: the B tensor
-- optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
+- optimizer: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
 
 Returns a SteeringLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
@@ -187,7 +178,7 @@ function SteeringLMO{T}(
     db::Int,
     k::Int,
     B::Array{Complex{T},4};
-    optimizer::Any=Ket.Hypatia.Optimizer,
+    optimizer=Ket.Hypatia.Optimizer,
 ) where {T<:Real}
     1 <= k <= db || throw(ArgumentError("k must satisfy 1 ≤ k ≤ db"))
     size(B) == (db, db, ob, my) || throw(DimensionMismatch("B must have size (db,db,ob,my)"))
@@ -205,36 +196,28 @@ function SteeringLMO{T}(
 
     τ_variables = Matrix{Any}(undef, oa, mx)
     for x in 1:mx, a in 1:oa
-        τ_variables[a, x] = @variable(
-            model,
-            [1:k, 1:k] in HermitianPSDCone(),
-        )
+        τ_variables[a, x] = @variable(model, [1:k, 1:k] in HermitianPSDCone())
     end
 
     identity_k = Matrix{Complex{T}}(I, k, k)
     for x in 1:mx
-        @constraint(
-            model,
-            sum(τ_variables[a, x] for a in 1:oa) .== identity_k,
-        )
+        @constraint(model, sum(τ_variables[a, x] for a in 1:oa) .== identity_k)
     end
     @objective(model, Min, zero(T))
 
-    return SteeringLMO{T}(
-        mx, my, oa, ob, db, k, τ, B, R, SA, SB, model, τ_variables
-    )
+    return SteeringLMO{T}(mx, my, oa, ob, db, k, τ, B, R, SA, SB, model, τ_variables)
 end
 
 
 struct BellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
-    mx::Int      # Alice settings
-    my::Int      # Bob settings
-    oa::Int      # Alice outcomes
-    ob::Int      # Bob outcomes
-    k::Int       # maximum Schmidt rank
+    mx::Int                  # Alice settings
+    my::Int                  # Bob settings
+    oa::Int                  # Alice outcomes
+    ob::Int                  # Bob outcomes
+    k::Int                   # maximum Schmidt rank
 
-    τ::Array{Complex{T},4}  # τ[:, :, a, x] is k×k
-    σ::Array{Complex{T},4}  # σ[:, :, b, y] is k×k
+    τ::Array{Complex{T},4}   # τ[:, :, a, x] is k×k
+    σ::Array{Complex{T},4}   # σ[:, :, b, y] is k×k
 
     SA::Array{Complex{T},4}  # k×k×oa×mx buffer for Sₐ = Σ_{b,y} C[a,b,x,y] * σ[:,:,b,y]
     SB::Array{Complex{T},4}  # k×k×ob×my buffer for S_b = Σ_{a,x} C[a,b,x,y] * τ[:,:,a,x]
@@ -247,10 +230,7 @@ struct BellLMO{T<:Real} <: FrankWolfe.LinearMinimizationOracle
 end
 
 """
-    BellLMO{T}(
-        mx, my, oa, ob, k;
-        optimizer=Ket.Hypatia.Optimizer
-    )
+    BellLMO{T}(mx, my, oa, ob, k; optimizer=Hypatia.Optimizer)
 
 Inputs:
 - mx::Int: number of Alice's settings
@@ -258,7 +238,7 @@ Inputs:
 - oa::Int: number of Alice's outcomes
 - ob::Int: number of Bob's outcomes
 - k::Int: maximum Schmidt rank
-- optimizer::Any: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
+- optimizer: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
 
 Returns a BellLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
@@ -268,7 +248,7 @@ function BellLMO{T}(
     mx::Int, my::Int,
     oa::Int, ob::Int,
     k::Int;
-    optimizer::Any=Ket.Hypatia.Optimizer,
+    optimizer=Ket.Hypatia.Optimizer,
 ) where {T<:Real}
     k >= 1 || throw(ArgumentError("k must be positive"))
     all(>(0), (mx, my, oa, ob)) || throw(ArgumentError("outcomes and settings must be positive"))
@@ -285,17 +265,11 @@ function BellLMO{T}(
 
     τ_variables = Matrix{Any}(undef, oa, mx)
     for x in 1:mx, a in 1:oa
-        τ_variables[a, x] = @variable(
-            A_model,
-            [1:k, 1:k] in HermitianPSDCone(),
-        )
+        τ_variables[a, x] = @variable(A_model, [1:k, 1:k] in HermitianPSDCone())
     end
 
     for x in 1:mx
-        @constraint(
-            A_model,
-            sum(τ_variables[a, x] for a in 1:oa) .== identity_k,
-        )
+        @constraint(A_model, sum(τ_variables[a, x] for a in 1:oa) .== identity_k)
     end
     @objective(A_model, Min, zero(T))
 
@@ -304,25 +278,17 @@ function BellLMO{T}(
 
     σ_variables = Matrix{Any}(undef, ob, my)
     for y in 1:my, b in 1:ob
-        σ_variables[b, y] = @variable(
-            B_model,
-            [1:k, 1:k] in HermitianPSDCone(),
-        )
+        σ_variables[b, y] = @variable(B_model, [1:k, 1:k] in HermitianPSDCone())
     end
     ρ_B = @variable(B_model, [1:k,1:k] in HermitianPSDCone())
     @constraint(B_model, tr(ρ_B) == 1)
 
     for y in 1:my
-        @constraint(
-            B_model,
-            sum(σ_variables[b, y] for b in 1:ob) .== ρ_B,
-        )
+        @constraint(B_model, sum(σ_variables[b, y] for b in 1:ob) .== ρ_B)
     end
     @objective(B_model, Min, zero(T))
 
-    return BellLMO{T}(
-        mx, my, oa, ob, k, τ, σ, SA, SB, A_model, B_model, τ_variables, σ_variables
-    )
+    return BellLMO{T}(mx, my, oa, ob, k, τ, σ, SA, SB, A_model, B_model, τ_variables, σ_variables)
 end
 
 # Infer dimensions from measurement tensors for the common public workflow.
@@ -373,8 +339,7 @@ function MultipartiteLMO(
 end
 
 """
-    MultipartiteLMO(outcomes, settings, k; T=Float64, groups=2,
-                   optimizer=Ket.Hypatia.Optimizer)
+    MultipartiteLMO(outcomes, settings, k; T=Float64, groups=2, optimizer=Hypatia.Optimizer)
 
 Bell union oracle over all bipartitions, using a `BellLMO` of rank `k` for each
 cut. No trusted measurements or local dimensions are required. Each group is
