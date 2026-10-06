@@ -9,6 +9,9 @@ For rank > 1, `sep=true` refers to the oracle's set, not separability.
 
 For `SchmidtNumberLMO`, the default is a conservative ball around the behavior
 of the maximally mixed state, relative to the measurement map's affine image.
+For `SteeringLMO`, the default is an unsteerable ball around uniform Alice
+responses and Bob's maximally mixed state, relative to the image of normalized
+no-signaling Hermitian assemblages under Bob's measurement map.
 For `BellLMO`, the default is a local ball about uniform noise in the normalized
 no-signaling affine space. The center and affine-space conditions are checked
 numerically. For other oracles supply a proven `radius` about `p_0` in an affine
@@ -99,6 +102,48 @@ This need not be the largest behavior-space ball. The Gram matrix has size
 """
 separable_ball_radius(lmo::SchmidtNumberLMO) = _separable_ball(lmo).radius
 
+# Bob's measurement image is shared by every (a,x) assemblage block.
+function _separable_ball(lmo::SteeringLMO{T}) where {T}
+    V = reshape(lmo.B, lmo.db^2, :)
+    G = real.(V' * V)
+    E = eigen(Symmetric(G))
+    tol = 100 * eps(T) * size(G, 1) * maximum(abs, E.values)
+    keep = findall(>(tol), E.values)
+    isempty(keep) && throw(ArgumentError("Bob's measurement map has no nonzero image"))
+    lmo.oa > 1 || length(keep) > 1 ||
+        throw(ArgumentError("steering model has no nontrivial affine ball"))
+    oa, mx, db = T(lmo.oa), T(lmo.mx), T(lmo.db)
+    radius = sqrt(minimum(E.values[keep])) / (db * sqrt(oa / mx + mx * oa * (oa - 1)))
+    center = zeros(T, _behavior_size(lmo))
+    for a in 1:lmo.oa, b in 1:lmo.ob, x in 1:lmo.mx, y in 1:lmo.my
+        center[a,b,x,y] = real(tr(lmo.B[:,:,b,y])) / (oa * db)
+    end
+    return (; radius, center, basis=E.vectors[:,keep])
+end
+
+"""
+    separable_ball_radius(lmo::SteeringLMO)
+
+Conservative Euclidean radius of an unsteerable ball centered at
+`p₀[a,b,x,y] = tr(B[:,:,b,y])/(oa*db)`, relative to the image of normalized
+no-signaling Hermitian assemblages under Bob's measurement map. The norm uses
+every entry of the full probability tensor. Valid for every rank `k ≥ 1`.
+If `β` is the smallest positive eigenvalue of Bob's effect Gram matrix, the
+radius is `sqrt(β)/(db*sqrt(oa/mx + mx*oa*(oa-1)))`. The Gram matrix has size
+`(ob*my) × (ob*my)`. A zero-dimensional affine image is rejected.
+
+For a shift `h` in this image, minimum-norm Hermitian lifts `Z[a,x]` obey
+`sum(norm(Z[a,x])^2) ≤ norm(h)^2/β`, with `sum_a Z[a,x] = H` independent of
+`x` and `tr(H)=0`. Set `C[a,x]=Z[a,x]-H/oa`. For each deterministic assignment
+`a_x`, the hidden operator `(I/db + H + oa*sum_x C[a_x,x])/oa^mx` reconstructs
+the shifted assemblage when summed over assignments with a fixed output.
+Centering the coefficients as `oa*δ(a,a_x)-1` and applying Cauchy–Schwarz bounds
+the perturbation norm by `sqrt(oa/mx + mx*oa*(oa-1))*sqrt(sum(norm(Z[a,x])^2))`.
+The stated radius makes this at most `1/db`, so all hidden operators are PSD
+and their traces sum to one. The construction does not require an SDP.
+"""
+separable_ball_radius(lmo::SteeringLMO) = _separable_ball(lmo).radius
+
 """
     separable_ball_radius(lmo::BellLMO)
 
@@ -146,6 +191,25 @@ function _certification_radius(lmo::SchmidtNumberLMO{T}, p, p_0) where {T}
     norm(p_0 - ball.center) <= tol || throw(ArgumentError("default ball requires the maximally mixed behavior as p_0"))
     delta = vec(p - p_0)
     norm(delta - ball.basis * (ball.basis' * delta)) <= tol || throw(ArgumentError("p lies outside the measurement map's affine image"))
+    return ball.radius
+end
+
+function _certification_radius(lmo::SteeringLMO{T}, p, p_0) where {T}
+    size(p) == _behavior_size(lmo) || throw(DimensionMismatch("p must match the oracle"))
+    ball = _separable_ball(lmo)
+    tol = 100 * eps(T) * length(p) * max(one(T), norm(p))
+    norm(p_0 - ball.center) <= tol ||
+        throw(ArgumentError("default steering ball requires uniform Alice responses and maximally mixed Bob as p_0"))
+    normalization = sum(p; dims=(1,2))
+    norm(normalization .- one(T)) <= tol || throw(ArgumentError("p must be normalized for every setting pair"))
+    alice = sum(p; dims=2)
+    bob = sum(p; dims=1)
+    norm(alice .- alice[:,:,:,[1]]) <= tol && norm(bob .- bob[:,:,[1],:]) <= tol ||
+        throw(ArgumentError("p lies outside the no-signaling affine space"))
+    # Stack Bob's (b,y) coordinates into columns, one for each (a,x).
+    delta = reshape(permutedims(p - p_0, (2,4,1,3)), lmo.ob * lmo.my, :)
+    norm(delta - ball.basis * (ball.basis' * delta)) <= tol ||
+        throw(ArgumentError("p lies outside Bob's measurement map's affine image"))
     return ball.radius
 end
 
