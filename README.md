@@ -131,6 +131,12 @@ maximally mixed center and the measurement map's affine image. The conservative
 radius comes from the traceless measurement map and the
 [Gurvits–Barnum bipartite separable ball](https://arxiv.org/abs/quant-ph/0204159).
 Its Gram matrix scales quadratically in the number of behavior entries.
+For `SteeringLMO`, the default center is `tr(B[:,:,b,y])/(oa*db)`: uniform Alice
+responses and Bob's maximally mixed state. The unsteerable radius is
+`sqrt(β)/(db*sqrt(oa/mx + mx*oa*(oa-1)))`, where `β` is the smallest positive
+eigenvalue of Bob's effect Gram matrix. Certification checks the center,
+normalization, no-signaling, and each assemblage block's measurement image.
+The radius is valid for every rank and uses a Gram matrix of size `ob*my`.
 For `BellLMO`, the default center is uniform noise `1/(oa*ob)` and certification
 checks normalization and no-signaling. `SNOOPJ.separable_ball_radius(lmo)` gives
 a conservative local radius in the Euclidean norm of the full probability
@@ -139,7 +145,7 @@ tensor, valid for every rank. Writing `dA=mx*(oa-1)` and `dB=my*(ob-1)`, it is
 explicit nonnegative weights on deterministic local vertices; evaluation does
 not enumerate vertices. In the binary two-setting scenario it is `1/sqrt(24)`.
 The all-single-outcome case has no nontrivial affine ball and is rejected.
-Steering and multipartite scenarios require a caller-supplied, proven `radius`
+Multipartite scenarios require a caller-supplied, proven `radius`
 about `p_0` in the relevant affine space.
 `sep=false` means inconclusive; `sep=true` refers to membership in
 the selected set (which need not be separable at `k>1`). Numerical feasibility

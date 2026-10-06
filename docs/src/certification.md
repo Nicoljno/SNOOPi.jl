@@ -110,9 +110,53 @@ The Gram matrix is quadratic in the number of behavior entries, so automatic
 construction is intended for modest measurement sets. A measurement map with
 no nontrivial affine image is rejected.
 
+## Steering scenarios
+
+For [`SNOOPJ.SteeringLMO`](@ref), the default ball is unsteerable and centered at
+uniform Alice responses and Bob's maximally mixed state:
+
+```math
+p_0(a,b\mid x,y)=\frac{\operatorname{tr}(B_{b|y})}{o_a d_b},\qquad
+r_{\mathrm{steering}}=
+\frac{\sqrt{\beta}}{d_b\sqrt{o_a/m_x + m_x o_a(o_a-1)}}.
+```
+
+Here `β` is the smallest positive eigenvalue of the Gram matrix
+`G[(b,y),(c,z)] = tr(B[:,:,b,y]*B[:,:,c,z])`. The matrix has size
+`ob*my` by `ob*my`; no SDP or deterministic-strategy enumeration is needed to
+compute the radius. It is conservative and valid for every rank `k ≥ 1`.
+
+The norm counts all entries of the `(oa,ob,mx,my)` probability tensor. The ball
+is relative to the image of normalized no-signaling Hermitian assemblages under
+Bob's fixed measurement map. Certification checks the center, normalization,
+no-signaling, and that each `(a,x)` block lies in Bob's measurement image.
+The last condition matters for incomplete or repeated POVMs: no-signaling alone
+does not ensure compatibility with the trusted measurements. A zero-dimensional
+affine image is rejected. See [`SNOOPJ.separable_ball_radius`](@ref) for the
+constructive proof using positive hidden operators.
+
+```@example certification
+# Bob measures the computational basis; Alice has two binary settings.
+B = zeros(ComplexF64, 2, 2, 2, 1)
+B[1,1,1,1] = B[2,2,2,1] = 1
+steering = SNOOPJ.SteeringLMO(B, 2, 2, 1)
+steering_center = [real(tr(B[:,:,b,y]))/4
+    for a in 1:2, b in 1:2, x in 1:2, y in 1:1]
+steering_vertex = zeros(2, 2, 2, 1)
+steering_vertex[1,1,:,:] .= 1
+steering_target = 0.9steering_center + 0.1steering_vertex
+
+steering_certificate = set_certification(steering, steering_target, steering_center;
+    ϵ_0=1.0, certify_test=5,
+    lmo_options=(rng=MersenneTwister(74), restarts=1, maxiter=3))
+@assert steering_certificate.sep
+@assert last(steering_certificate.r) <= SNOOPJ.separable_ball_radius(steering)
+(certified=steering_certificate.sep, radius=SNOOPJ.separable_ball_radius(steering))
+```
+
 ## Other balls and stopping controls
 
-Steering and multipartite models require a caller-supplied `radius`.
+Multipartite models require a caller-supplied `radius`.
 For every explicit radius, the caller must establish that:
 
 - The ball is centered at the supplied `p₀` and lies in the oracle's set.
