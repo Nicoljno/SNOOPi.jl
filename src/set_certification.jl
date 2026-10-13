@@ -29,6 +29,7 @@ function set_certification(
     certify_test::Int=100,
     ϵ_0::Real=T(1000),
     ϵ_1::Real=zero(T),
+    tol_floor::Real=1e-14,
     kwargs...,
 ) where {T<:AbstractFloat}
     size(p) == size(p_0) || throw(DimensionMismatch("p and p_0 must have the same size"))
@@ -43,8 +44,17 @@ function set_certification(
     res = nothing
     for _ in 1:certify_test
         target = p + ϵ * (p - p_0)
+        tol = clamp((ϵ * r_th)^2 / 20, tol_floor, 1e-10)
+        options = (;
+            kwargs...,
+            target_primal=min(get(kwargs, :target_primal, 1e-10), tol),
+            gap_tol=min(get(kwargs, :gap_tol, 1e-7), tol),
+        )
+
         res = project_behavior(lmo, target;
-            initial=active_set === nothing ? p_0 : nothing, active_set, kwargs...)
+            initial=active_set === nothing ? p_0 : nothing,
+            active_set,
+            options...)
         active_set = res.active_set
         r = norm(target - res.x) / ϵ
         push!(r_list, r)
