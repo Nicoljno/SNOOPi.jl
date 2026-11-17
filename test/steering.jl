@@ -1,4 +1,4 @@
-@testset "Steering oracle" begin
+@testset "Steering oracle                               " begin
     B = pauli_povms()[:,:,:,[2,3]]
     C = randn(MersenneTwister(30),2,2,2,2)
     for k in 1:2

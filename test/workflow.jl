@@ -1,7 +1,7 @@
 struct BoxLMO <: FrankWolfe.LinearMinimizationOracle end
 FrankWolfe.compute_extreme_point(::BoxLMO, C; kwargs...) = Float64.(C .< 0)
 
-@testset "Shared projection and post-processing" begin
+@testset "Shared projection and post-processing         " begin
     for dims in ((3,), (2,3), (2,2,2), (2,2,1,2), (2,1,2,1,2,1))
         P = fill(1e8, dims)
         X = P .+ 1e-5
