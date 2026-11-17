@@ -12,7 +12,7 @@ function local_vertices(oa, ob, mx, my)
     return reduce(hcat,vertices)
 end
 
-@testset "Bell local ball" begin
+@testset "Bell local ball                               " begin
     rng = MersenneTwister(70)
     for (oa,ob,mx,my) in ((2,2,1,1), (2,2,2,2), (2,3,2,1), (1,3,2,2), (2,1,3,2))
         lmo = SJ.BellLMO{Float64}(mx,my,oa,ob,1)
@@ -39,7 +39,7 @@ end
     @test_throws ArgumentError SJ.separable_ball_radius(SJ.BellLMO{Float64}(2,3,1,1,1))
 end
 
-@testset "Steering unsteerable ball" begin
+@testset "Steering unsteerable ball                     " begin
     rng = MersenneTwister(73)
     pauli = pauli_povms()
     unequal = cat(0.2pauli[:,:,1:1,:], 0.8pauli[:,:,1:1,:], pauli[:,:,2:2,:]; dims=3)
@@ -103,7 +103,7 @@ end
     @test_throws ArgumentError SJ.separable_ball_radius(SJ.SteeringLMO(ones(ComplexF64,1,1,1,2),1,3,1))
 end
 
-@testset "Steering certification" begin
+@testset "Steering certification                        " begin
     # Repeated, unequal-trace POVMs distinguish the measurement image from the
     # larger no-signaling space, and the correct center from uniform noise.
     Z = pauli_povms()[:,:,:,[3,3]]
@@ -141,7 +141,7 @@ end
     @test_throws DimensionMismatch set_certification(lmo,zeros(2,3,1,1),zeros(2,3,1,1))
 end
 
-@testset "Membership certification" begin
+@testset "Membership certification                      " begin
     oracle = BoxLMO()
     centered = set_certification(oracle,[0.5],[0.5];radius=0.5,ϵ_0=1e18)
     @test centered.res.x == [0.5]

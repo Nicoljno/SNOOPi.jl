@@ -1,4 +1,4 @@
-@testset "Bell oracle" begin
+@testset "Bell oracle                                   " begin
     # Negative CHSH functional: minimum is -2 for local behaviors, -2sqrt(2) for qubits.
     C = [-Float64((-1)^(a+b+(x-1)*(y-1))) for a in 1:2, b in 1:2, x in 1:2, y in 1:2]
     local_lmo = SJ.BellLMO{Float64}(2,2,2,2,1)

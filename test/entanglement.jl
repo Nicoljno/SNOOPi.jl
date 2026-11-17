@@ -1,4 +1,4 @@
-@testset "Schmidt-number oracle" begin
+@testset "Schmidt-number oracle                         " begin
     A = pauli_povms()
     # Unequal dimensions and a complex basis on Bob's side.
     rng = MersenneTwister(11)

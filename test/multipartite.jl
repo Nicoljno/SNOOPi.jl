@@ -1,4 +1,4 @@
-@testset "Multipartite oracle and tensor ordering" begin
+@testset "Multipartite oracle and tensor ordering       " begin
     sizes = (2,3,2,2,1,3)
     C = reshape(collect(1.0:prod(sizes)),sizes)
     partitions = SJ._partitions(1:3,2)
