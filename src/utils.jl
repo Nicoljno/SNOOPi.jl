@@ -47,7 +47,7 @@ function project_behavior(
     lmo_options::NamedTuple=(;),
     verbose::Bool=false,
     lazy::Bool=true,
-    gap_tol::Real=1e-7,
+    gap_tol::Real=1e-8,
     target_primal::Real=1e-10,
     callback=nothing,
     kwargs...,
@@ -66,7 +66,7 @@ function project_behavior(
         FrankWolfe.update_active_set_quadratic!(active_set, -p)
     end
     stop = _early_stop(; gap_tol, target_primal, callback)
-    options = (; line_search=FrankWolfe.Shortstep(one(T)), epsilon=gap_tol, max_iteration=100_000, print_iter=1000, kwargs...)
+    options = (; line_search=FrankWolfe.Shortstep(one(T)), epsilon=gap_tol, max_iteration=1_000_000, print_iter=10_000, kwargs...)
     return FrankWolfe.blended_pairwise_conditional_gradient(f, grad!, oracle, active_set; verbose, lazy, callback=stop, options...)
 end
 export project_behavior
