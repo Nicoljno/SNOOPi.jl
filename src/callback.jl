@@ -2,10 +2,10 @@
 # Do not interpret that as a convergence certificate.
 # Function updated to include the stopping criteria pirmal > shortcut_scale * gap
 function _early_stop(;
-    gap_tol::Real = 1e-7,
+    gap_tol::Real = 1e-8,
     target_primal::Real = 1e-10,
     shortcut::Bool = true,
-    shortcut_scale::Real = 5,
+    shortcut_scale::Real = 10,
     callback = nothing,
 )
     isfinite(gap_tol) && gap_tol >= 0 || throw(ArgumentError("gap_tol must be finite and nonnegative"))

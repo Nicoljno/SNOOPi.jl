@@ -231,13 +231,130 @@ function FrankWolfe.compute_extreme_point(
 end
 
 
+# Rank-one steering: probabilities and Alice's exact deterministic best response.
+function _steering_rank_one_probabilities!(q, tmp, BT, R)
+    state = vec(R)
+    @inbounds for y in axes(q, 2), b in axes(q, 1)
+        mul!(tmp, view(BT, :, :, b, y), state)
+        q[b, y] = real(dot(state, tmp))
+    end
+    return q
+end
+
+function _steering_rank_one_strategy!(strategy, C, q)
+    changed = false
+    value = zero(eltype(C))
+    @inbounds for x in axes(C, 3)
+        best_a = 1
+        best_score = typemax(eltype(C))
+        for a in axes(C, 1)
+            score = zero(eltype(C))
+            for y in axes(C, 4), b in axes(C, 2)
+                score += C[a, b, x, y] * q[b, y]
+            end
+            if score < best_score
+                best_a, best_score = a, score
+            end
+        end
+        changed |= strategy[x] != best_a
+        strategy[x] = best_a
+        value += best_score
+    end
+    return changed, value
+end
+
+function _steering_rank_one_extreme_point(
+    lmo::SteeringLMO{T}, C;
+    maxiter, tol, restarts, exact_threshold, rng, verbose,
+) where {T<:Real}
+    BT = PermutedDimsArray(lmo.B, (2, 1, 3, 4))
+    q = zeros(T, lmo.ob, lmo.my)
+    tmp = Vector{Complex{T}}(undef, lmo.db)
+    strategy = ones(Int, lmo.mx)
+    best_strategy = similar(strategy)
+    best_R = similar(lmo.R)
+    best_val = T(Inf)
+    has_warmstart = !all(iszero, lmo.R)
+    dense = lmo.db <= exact_threshold
+    G = dense ? zeros(Complex{T}, lmo.db, lmo.db) : nothing
+
+    for pass in 1:restarts+1
+        if pass != 1 || !has_warmstart
+            lmo.R .= _random_isometry(rng, T, lmo.db, 1)
+        end
+        _steering_rank_one_probabilities!(q, tmp, BT, lmo.R)
+        _steering_rank_one_strategy!(strategy, C, q)
+        prev_val = T(Inf)
+        cur_val = T(Inf)
+
+        for _ in 1:maxiter
+            # For a fixed strategy, Bob minimizes a weighted sum of his effects.
+            for y in 1:lmo.my, b in 1:lmo.ob
+                coefficient = zero(T)
+                for x in 1:lmo.mx
+                    coefficient += C[strategy[x], b, x, y]
+                end
+                lmo.SB[1, 1, b, y] = coefficient
+            end
+            if dense
+                fill!(G, zero(eltype(G)))
+                for y in 1:lmo.my, b in 1:lmo.ob
+                    coefficient = real(lmo.SB[1, 1, b, y])
+                    @views G .+= coefficient .* BT[:, :, b, y]
+                end
+                decomposition = eigen!(Hermitian(G))
+                lmo.R[:, 1] .= view(decomposition.vectors, :, 1)
+            else
+                new_R, _ = _half_step(
+                    BT, lmo.SB; initial_factor=lmo.R,
+                    exact_threshold, tol, rng, verbose,
+                )
+                lmo.R .= new_R
+            end
+            lmo.R ./= norm(lmo.R)
+
+            _steering_rank_one_probabilities!(q, tmp, BT, lmo.R)
+            changed, cur_val = _steering_rank_one_strategy!(strategy, C, q)
+            # Score the updated strategy/state pair, including at maxiter=1.
+            if !changed && isfinite(prev_val) &&
+               abs(prev_val - cur_val) <= tol * (1 + abs(prev_val))
+                break
+            end
+            prev_val = cur_val
+        end
+        if cur_val < best_val
+            best_val = cur_val
+            copy!(best_R, lmo.R)
+            copy!(best_strategy, strategy)
+        end
+    end
+
+    # Retain the best state and matching response for the next oracle call.
+    copy!(lmo.R, best_R)
+    fill!(lmo.τ, zero(eltype(lmo.τ)))
+    for x in 1:lmo.mx
+        lmo.τ[1, 1, best_strategy[x], x] = one(T)
+    end
+    _steering_rank_one_probabilities!(q, tmp, BT, lmo.R)
+    behavior = zeros(T, lmo.oa, lmo.ob, lmo.mx, lmo.my)
+    for x in 1:lmo.mx, y in 1:lmo.my, b in 1:lmo.ob
+        behavior[best_strategy[x], b, x, y] = q[b, y]
+    end
+    verbose && @info "rank-one steering altmin done" objective=dot(C, behavior)
+    return behavior
+end
+
 """
     FrankWolfe.compute_extreme_point(lmo::SteeringLMO, C)
 
 Bounded-Schmidt-rank alternating minimization for high-dimensional steering.
 
-The optimization problem is solved by alternating between an SDP for Alice
-and an eigenvalue problem for Bob.
+For `k=1`, alternate exact deterministic response selection for Alice with
+an eigenvalue problem for Bob, without solving an SDP. The first pass reuses
+the previous nonzero `lmo.R`; the remaining passes use random initial states.
+The best state and its matching response are stored in `lmo.R` and `lmo.τ`.
+
+For `k>1`, alternate between an SDP for Alice and an eigenvalue problem for Bob.
 
 In the SDP-step the optimal Alice assemblage is found by solving the SDP
     min Σ_{a,b,x,y} C[a,b,x,y] * tr[τ[:,:,a,x] * (R⁺ * B[:,:,b,y]ᵀ * R)]
@@ -256,6 +373,12 @@ function FrankWolfe.compute_extreme_point(
     verbose::Bool=false,
 ) where {T<:Real}
     _check_oracle_call(lmo, C, maxiter, restarts, tol, exact_threshold)
+
+    if lmo.k == 1
+        return _steering_rank_one_extreme_point(
+            lmo, C; maxiter, tol, restarts, exact_threshold, rng, verbose,
+        )
+    end
 
     best_val = T(Inf)
     best_τ = similar(lmo.τ)

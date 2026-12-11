@@ -16,7 +16,7 @@ function visibility_threshold(
     p::AbstractArray{T},
     p_noise::AbstractArray{T},
     v0::T=one(T);
-    digits::Int=5,
+    digits::Int=7,
     ϵ::T=T(0.001),
     max_steps::Int=100,
     verbose::Bool=false,
