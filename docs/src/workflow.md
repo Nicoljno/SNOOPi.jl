@@ -22,12 +22,12 @@ Here both parties measure two-dimensional systems in the computational basis.
 At rank one, the oracle describes separable behaviors for these measurements.
 
 ```@example workflow
-using SNOOPJ, LinearAlgebra, Random
+using Snoopi, LinearAlgebra, Random
 
 A = zeros(ComplexF64, 2, 2, 2, 1)
 A[1,1,1,1] = 1
 A[2,2,2,1] = 1
-lmo = SNOOPJ.SchmidtNumberLMO(A, A, 1)
+lmo = Snoopi.SchmidtNumberLMO(A, A, 1)
 p = reshape([0.4, 0.1, 0.1, 0.4], 2, 2, 1, 1)
 
 result = project_behavior(lmo, p;

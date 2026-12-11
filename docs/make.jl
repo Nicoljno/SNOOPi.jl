@@ -1,7 +1,7 @@
 using Documenter
-using SNOOPJ
+using Snoopi
 
-DocMeta.setdocmeta!(SNOOPJ, :DocTestSetup, :(using SNOOPJ); recursive=true)
+DocMeta.setdocmeta!(Snoopi, :DocTestSetup, :(using Snoopi); recursive=true)
 
 # README.md is the single source for both the repository and website home page.
 readme = read(joinpath(@__DIR__, "..", "README.md"), String)
@@ -11,7 +11,7 @@ index_path = joinpath(@__DIR__, "src", "index.md")
 open(index_path, "w") do io
     println(io, """
     ```@meta
-    EditURL = "https://github.com/Nicoljno/SNOOPJ.jl/blob/main/README.md"
+    EditURL = "https://github.com/Nicoljno/Snoopi.jl/blob/main/README.md"
     ```
     """)
     print(io, readme)
@@ -19,13 +19,13 @@ end
 
 makedocs(;
     root=@__DIR__,
-    modules=[SNOOPJ],
+    modules=[Snoopi],
     authors="Nicola",
-    sitename="SNOOPJ.jl",
-    repo=Documenter.Remotes.GitHub("Nicoljno", "SNOOPJ.jl"),
+    sitename="Snoopi.jl",
+    repo=Documenter.Remotes.GitHub("Nicoljno", "Snoopi.jl"),
     format=Documenter.HTML(;
         prettyurls=get(ENV, "CI", "false") == "true",
-        canonical="https://nicoljno.github.io/SNOOPJ.jl/",
+        canonical="https://nicoljno.github.io/Snoopi.jl/",
         edit_link="main",
     ),
     checkdocs=:exports,

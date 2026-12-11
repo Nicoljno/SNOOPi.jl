@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: error
       - name: Deploy documentation
         if: >-
-          github.repository == 'Nicoljno/SNOOPJ.jl' &&
+          github.repository == 'Nicoljno/Snoopi.jl' &&
           (github.event_name == 'push' ||
            (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
         run: julia --startup-file=no --color=yes --project=docs docs/deploy.jl

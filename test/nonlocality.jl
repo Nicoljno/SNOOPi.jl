@@ -1,13 +1,13 @@
 @testset "Bell oracle                                   " begin
     # Negative CHSH functional: minimum is -2 for local behaviors, -2sqrt(2) for qubits.
     C = [-Float64((-1)^(a+b+(x-1)*(y-1))) for a in 1:2, b in 1:2, x in 1:2, y in 1:2]
-    local_lmo = SJ.BellLMO{Float64}(2,2,2,2,1)
+    local_lmo = SI.BellLMO{Float64}(2,2,2,2,1)
     local_p = compute_extreme_point(local_lmo,C; maxiter=3, restarts=1, rng=MersenneTwister(40))
     check_behavior(local_p; atol=2e-6)
     @test dot(C,local_p) ≈ -2 atol=2e-6
 
     # Start from an explicit optimal qubit assemblage to test SDP constraints and sign conventions.
-    lmo = SJ.BellLMO{Float64}(2,2,2,2,2)
+    lmo = SI.BellLMO{Float64}(2,2,2,2,2)
     X, Z = ComplexF64[0 1;1 0], ComplexF64[1 0;0 -1]
     for y in 1:2, b in 1:2
         observable = (Z + (-1)^(y-1)*X)/sqrt(2)
@@ -26,12 +26,12 @@
     expected = [real(tr(lmo.τ[:,:,a,x]*lmo.σ[:,:,b,y])) for a in 1:2, b in 1:2, x in 1:2, y in 1:2]
     @test p ≈ expected atol=1e-10
     for attempt in 1:2
-        oracle = SJ.BellLMO{Float64}(2,2,2,2,2)
+        oracle = SI.BellLMO{Float64}(2,2,2,2,2)
         candidate = compute_extreme_point(oracle,C; maxiter=2, restarts=0, rng=MersenneTwister(42))
         check_behavior(candidate; atol=2e-6)
         @test dot(C,candidate) >= -2sqrt(2)-2e-6
     end
     @test_throws ArgumentError compute_extreme_point(lmo,C; restarts=-1)
-    @test_throws ArgumentError SJ.BellLMO{Float64}(0,2,2,2,1)
-    @test :BellLMO ∉ names(SJ)
+    @test_throws ArgumentError SI.BellLMO{Float64}(0,2,2,2,1)
+    @test :BellLMO ∉ names(SI)
 end

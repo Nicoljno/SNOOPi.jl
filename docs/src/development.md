@@ -10,7 +10,7 @@ julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=docs docs/make.jl
 ```
 
-The `[sources]` entry `SNOOPJ = {path = ".."}` makes the documentation use this
+The `[sources]` entry `Snoopi = {path = ".."}` makes the documentation use this
 checkout rather than a registered or previously installed version. The path is
 relative to `docs/Project.toml`, so it also works in fresh CI checkouts.
 Open `docs/build/index.html` to read the site.
@@ -74,15 +74,15 @@ registry release automation can be maintained separately from this site setup.
 ## One-time GitHub Pages configuration
 
 The deployment target is
-[`Nicoljno/SNOOPJ.jl`](https://github.com/Nicoljno/SNOOPJ.jl). After pushing the
+[`Nicoljno/Snoopi.jl`](https://github.com/Nicoljno/Snoopi.jl). After pushing the
 documentation commits to `main`:
 
 1. Let the CI workflow complete successfully. Its deployment step creates or
    updates the `gh-pages` branch using the repository's automatic `GITHUB_TOKEN`.
-2. In [Settings → Pages](https://github.com/Nicoljno/SNOOPJ.jl/settings/pages),
+2. In [Settings → Pages](https://github.com/Nicoljno/Snoopi.jl/settings/pages),
    select **Deploy from a branch**, branch **gh-pages**, folder **/ (root)**.
 3. The development manual is served at
-   [nicoljno.github.io/SNOOPJ.jl/dev/](https://nicoljno.github.io/SNOOPJ.jl/dev/).
+   [nicoljno.github.io/Snoopi.jl/dev/](https://nicoljno.github.io/Snoopi.jl/dev/).
 
 The documentation job requests `contents: write`; repository or organization
 policy must permit that permission. No custom deployment secret is needed when

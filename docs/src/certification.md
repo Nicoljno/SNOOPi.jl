@@ -27,14 +27,14 @@ of the returned mixture; it does not require a globally optimal projection.
 
 ## Bell scenarios
 
-For [`SNOOPJ.BellLMO`](@ref), the default ball is local and centered at uniform
+For [`Snoopi.BellLMO`](@ref), the default ball is local and centered at uniform
 noise `1/(oa*ob)`. The function checks the center, normalization, and both
 no-signaling conditions before solving.
 
 ```@example certification
-using SNOOPJ, LinearAlgebra, Random
+using Snoopi, LinearAlgebra, Random
 
-lmo = SNOOPJ.BellLMO{Float64}(2, 2, 2, 2, 1)
+lmo = Snoopi.BellLMO{Float64}(2, 2, 2, 2, 1)
 p0 = fill(0.25, 2, 2, 2, 2)
 vertex = zeros(2, 2, 2, 2)
 vertex[1,1,:,:] .= 1
@@ -55,7 +55,7 @@ epsilon = last(certificate.ϵ)
 target = p + epsilon*(p-p0)
 x = certificate.res.x
 b = p0 + (target-x)/epsilon
-radius = SNOOPJ.separable_ball_radius(lmo)
+radius = Snoopi.separable_ball_radius(lmo)
 @assert norm(b-p0) <= radius + 1e-12
 @assert isapprox((x + epsilon*b)/(1+epsilon), p; atol=1e-12)
 (required_radius=last(certificate.r), available_radius=radius)
@@ -79,21 +79,21 @@ With one setting per party, the expression reduces to the probability-simplex
 inradius. This deterministic example is also checked as a doctest:
 
 ```jldoctest
-julia> using SNOOPJ
+julia> using Snoopi
 
-julia> lmo = SNOOPJ.BellLMO{Float64}(1, 1, 2, 2, 1);
+julia> lmo = Snoopi.BellLMO{Float64}(1, 1, 2, 2, 1);
 
-julia> isapprox(SNOOPJ.separable_ball_radius(lmo), 1/sqrt(12))
+julia> isapprox(Snoopi.separable_ball_radius(lmo), 1/sqrt(12))
 true
 ```
 
-See [`SNOOPJ.separable_ball_radius`](@ref) for the constructive proof based on
+See [`Snoopi.separable_ball_radius`](@ref) for the constructive proof based on
 nonnegative weights on local deterministic vertices. A model with one outcome
 on both sides has no nontrivial affine ball and is rejected.
 
 ## Trusted measurements
 
-For [`SNOOPJ.SchmidtNumberLMO`](@ref), the default center is the behavior of the
+For [`Snoopi.SchmidtNumberLMO`](@ref), the default center is the behavior of the
 maximally mixed state:
 
 ```math
@@ -112,7 +112,7 @@ no nontrivial affine image is rejected.
 
 ## Steering scenarios
 
-For [`SNOOPJ.SteeringLMO`](@ref), the default ball is unsteerable and centered at
+For [`Snoopi.SteeringLMO`](@ref), the default ball is unsteerable and centered at
 uniform Alice responses and Bob's maximally mixed state:
 
 ```math
@@ -132,14 +132,14 @@ Bob's fixed measurement map. Certification checks the center, normalization,
 no-signaling, and that each `(a,x)` block lies in Bob's measurement image.
 The last condition matters for incomplete or repeated POVMs: no-signaling alone
 does not ensure compatibility with the trusted measurements. A zero-dimensional
-affine image is rejected. See [`SNOOPJ.separable_ball_radius`](@ref) for the
+affine image is rejected. See [`Snoopi.separable_ball_radius`](@ref) for the
 constructive proof using positive hidden operators.
 
 ```@example certification
 # Bob measures the computational basis; Alice has two binary settings.
 B = zeros(ComplexF64, 2, 2, 2, 1)
 B[1,1,1,1] = B[2,2,2,1] = 1
-steering = SNOOPJ.SteeringLMO(B, 2, 2, 1)
+steering = Snoopi.SteeringLMO(B, 2, 2, 1)
 steering_center = [real(tr(B[:,:,b,y]))/4
     for a in 1:2, b in 1:2, x in 1:2, y in 1:1]
 steering_vertex = zeros(2, 2, 2, 1)
@@ -150,8 +150,8 @@ steering_certificate = set_certification(steering, steering_target, steering_cen
     ϵ_0=1.0, certify_test=5,
     lmo_options=(rng=MersenneTwister(74), restarts=1, maxiter=3))
 @assert steering_certificate.sep
-@assert last(steering_certificate.r) <= SNOOPJ.separable_ball_radius(steering)
-(certified=steering_certificate.sep, radius=SNOOPJ.separable_ball_radius(steering))
+@assert last(steering_certificate.r) <= Snoopi.separable_ball_radius(steering)
+(certified=steering_certificate.sep, radius=Snoopi.separable_ball_radius(steering))
 ```
 
 ## Other balls and stopping controls

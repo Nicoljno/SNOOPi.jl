@@ -1,4 +1,4 @@
-module SNOOPJ
+module Snoopi
 
 using FrankWolfe
 using Ket

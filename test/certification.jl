@@ -15,8 +15,8 @@ end
 @testset "Bell local ball                               " begin
     rng = MersenneTwister(70)
     for (oa,ob,mx,my) in ((2,2,1,1), (2,2,2,2), (2,3,2,1), (1,3,2,2), (2,1,3,2))
-        lmo = SJ.BellLMO{Float64}(mx,my,oa,ob,1)
-        radius = SJ.separable_ball_radius(lmo)
+        lmo = SI.BellLMO{Float64}(mx,my,oa,ob,1)
+        radius = SI.separable_ball_radius(lmo)
         V = local_vertices(oa,ob,mx,my)
         center = fill(1/(oa*ob),size(V,1))
         U = V .- center
@@ -24,7 +24,7 @@ end
         Ginv = pinv(G; rtol=1e-10)
         dual_vertices = Ginv*U
         @test radius ≈ inv(maximum(norm.(eachcol(dual_vertices)))) atol=1e-12
-        @test SJ.separable_ball_radius(SJ.BellLMO{Float64}(mx,my,oa,ob,2)) == radius
+        @test SI.separable_ball_radius(SI.BellLMO{Float64}(mx,my,oa,ob,2)) == radius
         # Boundary points in random affine directions have explicit local decompositions.
         for _ in 1:5
             delta = U*randn(rng,size(V,2))
@@ -35,8 +35,8 @@ end
             @test V*weights ≈ center+delta atol=1e-12
         end
     end
-    @test SJ.separable_ball_radius(SJ.BellLMO{Float64}(1,1,2,3,1)) ≈ 1/sqrt(30)
-    @test_throws ArgumentError SJ.separable_ball_radius(SJ.BellLMO{Float64}(2,3,1,1,1))
+    @test SI.separable_ball_radius(SI.BellLMO{Float64}(1,1,2,3,1)) ≈ 1/sqrt(30)
+    @test_throws ArgumentError SI.separable_ball_radius(SI.BellLMO{Float64}(2,3,1,1,1))
 end
 
 @testset "Steering unsteerable ball                     " begin
@@ -50,10 +50,10 @@ end
     for (B,oa,mx) in ((pauli,2,2), (unequal,3,2), (pauli[:,:,:,[3,3]],2,3),
                      (diagonal,2,1), (pauli,1,2), (ones(ComplexF64,1,1,1,2),2,3))
         db, _, ob, my = size(B)
-        lmo = SJ.SteeringLMO(B,oa,mx,1)
-        radius = SJ.separable_ball_radius(lmo)
+        lmo = SI.SteeringLMO(B,oa,mx,1)
+        radius = SI.separable_ball_radius(lmo)
         center = [real(tr(B[:,:,b,y]))/(oa*db) for a in 1:oa,b in 1:ob,x in 1:mx,y in 1:my]
-        @test SJ.separable_ball_radius(SJ.SteeringLMO(B,oa,mx,db)) ≈ radius
+        @test SI.separable_ball_radius(SI.SteeringLMO(B,oa,mx,db)) ≈ radius
         # Use a real orthonormal Hermitian basis to lift probabilities independently
         # of the implementation's effect Gram matrix and eigenbasis.
         basis = Matrix{ComplexF64}[]
@@ -80,7 +80,7 @@ end
             h = permutedims(reshape(measurement*reshape(Z,db^2,:),ob,my,oa,mx),(3,1,4,2))
             h .*= radius/norm(h)
             p = center+h
-            @test SJ._certification_radius(lmo,p,center) ≈ radius
+            @test SI._certification_radius(lmo,p,center) ≈ radius
             lift = reshape(pinv(measurement;rtol=1e-10)*reshape(permutedims(h,(2,4,1,3)),ob*my,:),db^2,oa,mx)
             operators = [sum(lift[i,a,x]*basis[i] for i in eachindex(basis)) for a in 1:oa,x in 1:mx]
             common = sum(operators[:,1])
@@ -96,11 +96,11 @@ end
             @test reconstructed ≈ p atol=1e-12
         end
     end
-    @test SJ.separable_ball_radius(SJ.SteeringLMO(pauli,2,2,1)) ≈ 1/sqrt(20)
-    radius32 = SJ.separable_ball_radius(SJ.SteeringLMO(ComplexF32.(pauli),2,2,1))
+    @test SI.separable_ball_radius(SI.SteeringLMO(pauli,2,2,1)) ≈ 1/sqrt(20)
+    radius32 = SI.separable_ball_radius(SI.SteeringLMO(ComplexF32.(pauli),2,2,1))
     @test radius32 isa Float32
     @test radius32 ≈ Float32(1/sqrt(20))
-    @test_throws ArgumentError SJ.separable_ball_radius(SJ.SteeringLMO(ones(ComplexF64,1,1,1,2),1,3,1))
+    @test_throws ArgumentError SI.separable_ball_radius(SI.SteeringLMO(ones(ComplexF64,1,1,1,2),1,3,1))
 end
 
 @testset "Steering certification                        " begin
@@ -108,7 +108,7 @@ end
     # larger no-signaling space, and the correct center from uniform noise.
     Z = pauli_povms()[:,:,:,[3,3]]
     B = cat(0.2Z[:,:,1:1,:],0.8Z[:,:,1:1,:],Z[:,:,2:2,:];dims=3)
-    lmo = SJ.SteeringLMO(B,2,2,1)
+    lmo = SI.SteeringLMO(B,2,2,1)
     center = [real(tr(B[:,:,b,y]))/4 for a in 1:2,b in 1:3,x in 1:2,y in 1:2]
     vertex = zeros(2,3,2,2)
     vertex[1,1,:,:] .= 0.2; vertex[1,2,:,:] .= 0.8
@@ -116,7 +116,7 @@ end
     cert = set_certification(lmo,p,center;ϵ_0=1.0,certify_test=5,
         lmo_options=(;restarts=1,maxiter=3,rng=MersenneTwister(74)))
     @test cert.sep
-    @test last(cert.r) <= SJ.separable_ball_radius(lmo)
+    @test last(cert.r) <= SI.separable_ball_radius(lmo)
     epsilon = last(cert.ϵ)
     ball_point = center+(p+epsilon*(p-center)-cert.res.x)/epsilon
     check_behavior(ball_point;atol=2e-6)
@@ -173,14 +173,14 @@ end
     @test_throws DimensionMismatch set_certification(oracle,[0.8],[0.5,0.5];radius=0.5)
     @test_throws ArgumentError set_certification(oracle,Float32[0.8],Float32[0.5];radius=0.5,ϵ_0=1e100)
 
-    bell = SJ.BellLMO{Float64}(2,2,2,2,1)
+    bell = SI.BellLMO{Float64}(2,2,2,2,1)
     center = fill(0.25,2,2,2,2)
     vertex = zeros(2,2,2,2); vertex[1,1,:,:] .= 1
     p = 0.8center + 0.2vertex
     options = (;restarts=1,maxiter=3,rng=MersenneTwister(71))
     cert = set_certification(bell,p,center;ϵ_0=1.0,certify_test=5,lmo_options=options)
     @test cert.sep
-    @test last(cert.r) <= SJ.separable_ball_radius(bell)
+    @test last(cert.r) <= SI.separable_ball_radius(bell)
     epsilon = last(cert.ϵ)
     ball_point = center + (p+epsilon*(p-center)-cert.res.x)/epsilon
     check_behavior(ball_point;atol=2e-6)
@@ -192,7 +192,7 @@ end
         lmo_options=options,max_iteration=100)
     @test !rejected.sep
     @test length(rejected.r) == 3
-    @test all(>(SJ.separable_ball_radius(bell)),rejected.r)
+    @test all(>(SI.separable_ball_radius(bell)),rejected.r)
     @test_throws ArgumentError set_certification(bell,p,p)
     @test_throws ArgumentError set_certification(bell,p .+ 0.01,center)
     for party in 1:2
@@ -208,10 +208,10 @@ end
 
     # Noncentral trusted-measurement certification exercises the other default ball.
     Z = pauli_povms()[:,:,:,[3]]
-    trusted = SJ.SchmidtNumberLMO(Z,Z)
+    trusted = SI.SchmidtNumberLMO(Z,Z)
     p = reshape([0.4,0.1,0.1,0.4],2,2,1,1)
     cert = set_certification(trusted,p,fill(0.25,size(p));ϵ_0=1.0,
         lmo_options=(;restarts=1,maxiter=3,rng=MersenneTwister(72)))
     @test cert.sep
-    @test last(cert.r) <= SJ.separable_ball_radius(trusted)
+    @test last(cert.r) <= SI.separable_ball_radius(trusted)
 end

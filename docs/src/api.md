@@ -1,7 +1,7 @@
 # API reference
 
 The workflow functions are exported. Oracle types and the ball-radius helper
-are accessed through the `SNOOPJ` namespace.
+are accessed through the `Snoopi` namespace.
 
 ## Projection and post-processing
 
@@ -15,14 +15,14 @@ fw_quadratic_f_and_grad
 ## Scenario oracles
 
 ```@docs
-SNOOPJ.SchmidtNumberLMO
-SNOOPJ.SteeringLMO
-SNOOPJ.BellLMO
-SNOOPJ.MultipartiteLMO
+Snoopi.SchmidtNumberLMO
+Snoopi.SteeringLMO
+Snoopi.BellLMO
+Snoopi.MultipartiteLMO
 ```
 
 ## Interior balls
 
 ```@docs
-SNOOPJ.separable_ball_radius
+Snoopi.separable_ball_radius
 ```

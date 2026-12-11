@@ -24,12 +24,12 @@ FrankWolfe.compute_extreme_point(::BoxLMO, C; kwargs...) = Float64.(C .< 0)
     @test res2.active_set === res.active_set
     @test_throws ArgumentError project_behavior(oracle, [NaN])
     @test_throws DimensionMismatch project_behavior(oracle, [0.0]; initial=zeros(2))
-    @test_throws ArgumentError SJ._early_stop(gap_tol=-1)
-    stop = SJ._early_stop()
+    @test_throws ArgumentError SI._early_stop(gap_tol=-1)
+    stop = SI._early_stop()
     @test stop((; primal=1.0, dual_gap=-0.1))
     @test !stop((; primal=0.0, dual_gap=1.0))
     @test !stop((; primal=1.0, dual_gap=0.0))
-    @test !SJ._early_stop(callback=(s,args...)->false)((; primal=1.0, dual_gap=1.0))
+    @test !SI._early_stop(callback=(s,args...)->false)((; primal=1.0, dual_gap=1.0))
 
     v, W, result = visibility_threshold(oracle, [2.0], [0.0])
     @test v ≈ 0.5

@@ -2,16 +2,16 @@
 
 The oracle determines which atoms may appear in a convex decomposition.
 The workflow functions accept all the oracles below; the types themselves are
-qualified with `SNOOPJ.` rather than exported.
+qualified with `Snoopi.` rather than exported.
 
 ## Trusted bipartite measurements
 
-With two trusted POVM tensors, use [`SNOOPJ.SchmidtNumberLMO`](@ref).
+With two trusted POVM tensors, use [`Snoopi.SchmidtNumberLMO`](@ref).
 The measurements remain fixed while the oracle optimizes a pure state of
 Schmidt rank at most `k`. Mixtures therefore have Schmidt number at most `k`.
 
 ```@example scenarios
-using SNOOPJ, LinearAlgebra
+using Snoopi, LinearAlgebra
 
 X = ComplexF64[0 1; 1 0]
 Z = ComplexF64[1 0; 0 -1]
@@ -20,8 +20,8 @@ for (x, observable) in enumerate((X, Z)), a in 1:2
     A[:,:,a,x] = (I + (-1)^(a-1)*observable)/2
 end
 B = copy(A)
-separable = SNOOPJ.SchmidtNumberLMO(A, B, 1)
-rank_two = SNOOPJ.SchmidtNumberLMO(A, B, 2)
+separable = Snoopi.SchmidtNumberLMO(A, B, 1)
+rank_two = Snoopi.SchmidtNumberLMO(A, B, 2)
 nothing # hide
 ```
 
@@ -31,13 +31,13 @@ behaviors in the affine image of these measurements.
 
 ## Steering
 
-[`SNOOPJ.SteeringLMO`](@ref) trusts Bob's POVMs while optimizing Alice's
+[`Snoopi.SteeringLMO`](@ref) trusts Bob's POVMs while optimizing Alice's
 measurements. Supply Alice's outcome and setting counts separately:
 
 ```@example scenarios
 oa, mx = 2, 2
-unsteerable = SNOOPJ.SteeringLMO(B, oa, mx, 1)
-steering_rank_two = SNOOPJ.SteeringLMO(B, oa, mx, 2)
+unsteerable = Snoopi.SteeringLMO(B, oa, mx, 1)
+steering_rank_two = Snoopi.SteeringLMO(B, oa, mx, 2)
 nothing # hide
 ```
 
@@ -48,13 +48,13 @@ semidefinite constraints; the default is Hypatia through Ket.
 
 ## Bell nonlocality
 
-[`SNOOPJ.BellLMO`](@ref) trusts neither party's measurements. Its arguments are
+[`Snoopi.BellLMO`](@ref) trusts neither party's measurements. Its arguments are
 Alice's and Bob's setting counts, then outcome counts, then the rank:
 
 ```@example scenarios
 mx, my, oa, ob = 2, 2, 2, 2
-local_model = SNOOPJ.BellLMO{Float64}(mx, my, oa, ob, 1)
-quantum_rank_two = SNOOPJ.BellLMO{Float64}(mx, my, oa, ob, 2)
+local_model = Snoopi.BellLMO{Float64}(mx, my, oa, ob, 1)
+quantum_rank_two = Snoopi.BellLMO{Float64}(mx, my, oa, ob, 2)
 nothing # hide
 ```
 
@@ -66,7 +66,7 @@ The `optimizer` keyword has the same role as in steering.
 ## Multipartite models
 
 Multipartite tensors use axes `(outcomes..., settings...)` in party order.
-[`SNOOPJ.MultipartiteLMO`](@ref) groups an objective across each cut, minimizes
+[`Snoopi.MultipartiteLMO`](@ref) groups an objective across each cut, minimizes
 with that cut's bipartite oracle, and returns the best atom in the original
 axis order. Its convex hull is a mixture over cuts.
 
@@ -76,10 +76,10 @@ measurements = [A, B, copy(A)]
 outcomes = (2, 2, 2)
 settings = (2, 2, 2)
 
-biseparable = SNOOPJ.MultipartiteLMO(dims, measurements, 1)
-group_steering = SNOOPJ.MultipartiteLMO(dims, measurements, 1;
+biseparable = Snoopi.MultipartiteLMO(dims, measurements, 1)
+group_steering = Snoopi.MultipartiteLMO(dims, measurements, 1;
     scenario=:steering)
-group_bell = SNOOPJ.MultipartiteLMO(outcomes, settings, 1)
+group_bell = Snoopi.MultipartiteLMO(outcomes, settings, 1)
 nothing # hide
 ```
 
@@ -103,9 +103,9 @@ fixed experimental trust assignment, select the relevant cuts explicitly.
 For example, if only party 3 is trusted and parties 1 and 2 act jointly:
 
 ```@example scenarios
-cut_oracle = SNOOPJ.SteeringLMO(A, 2*2, 2*2, 1)
+cut_oracle = Snoopi.SteeringLMO(A, 2*2, 2*2, 1)
 partitions = [[[1,2], [3]]]
-fixed_trust = SNOOPJ.MultipartiteLMO(outcomes, settings,
+fixed_trust = Snoopi.MultipartiteLMO(outcomes, settings,
     [cut_oracle], partitions)
 nothing # hide
 ```
