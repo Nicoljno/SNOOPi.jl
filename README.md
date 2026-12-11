@@ -1,7 +1,7 @@
-# SNOOPJ.jl
+# Snoopi.jl
 
-[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://nicoljno.github.io/SNOOPJ.jl/dev/)
-[![CI](https://github.com/Nicoljno/SNOOPJ.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/Nicoljno/SNOOPJ.jl/actions/workflows/CI.yml?query=branch%3Amain)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://nicoljno.github.io/Snoopi.jl/dev/)
+[![CI](https://github.com/Nicoljno/Snoopi.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/Nicoljno/Snoopi.jl/actions/workflows/CI.yml?query=branch%3Amain)
 
 Fit quantum behaviors by convex combinations of bounded-Schmidt-rank atoms,
 using Frank–Wolfe and alternating linear minimization oracles. The four scenarios
@@ -13,7 +13,7 @@ Install the development version from GitHub:
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/Nicoljno/SNOOPJ.jl", rev="main")
+Pkg.add(url="https://github.com/Nicoljno/Snoopi.jl", rev="main")
 ```
 
 To work on a local checkout instead, run `julia --project` in the repository
@@ -24,12 +24,12 @@ on Linux and Windows.
 
 | Scenario | Oracle (qualified, not exported) | Trusted measurements |
 | --- | --- | --- |
-| Entanglement / Schmidt number | `SNOOPJ.SchmidtNumberLMO(A, B, k)` | Both parties |
-| Steering | `SNOOPJ.SteeringLMO(B, oa, mx, k)` | Bob |
-| Bell nonlocality | `SNOOPJ.BellLMO{Float64}(mx, my, oa, ob, k)` | Neither party |
-| Multipartite entanglement / GME | `SNOOPJ.MultipartiteLMO(dims, Ms, k)` | Every party |
-| Multipartite steering | `SNOOPJ.MultipartiteLMO(dims, Ms, k; scenario=:steering)` | Second group of each oriented cut |
-| Multipartite Bell | `SNOOPJ.MultipartiteLMO(outcomes, settings, k)` | Neither group |
+| Entanglement / Schmidt number | `Snoopi.SchmidtNumberLMO(A, B, k)` | Both parties |
+| Steering | `Snoopi.SteeringLMO(B, oa, mx, k)` | Bob |
+| Bell nonlocality | `Snoopi.BellLMO{Float64}(mx, my, oa, ob, k)` | Neither party |
+| Multipartite entanglement / GME | `Snoopi.MultipartiteLMO(dims, Ms, k)` | Every party |
+| Multipartite steering | `Snoopi.MultipartiteLMO(dims, Ms, k; scenario=:steering)` | Second group of each oriented cut |
+| Multipartite Bell | `Snoopi.MultipartiteLMO(outcomes, settings, k)` | Neither group |
 
 A measurement tensor has shape `(d, d, outcomes, settings)`, with complex
 floating-point entries. Each setting must be a POVM: Hermitian positive
@@ -65,14 +65,14 @@ After installing the package:
 
 <!-- example: readme -->
 ```julia
-using SNOOPJ, LinearAlgebra, Random
+using Snoopi, LinearAlgebra, Random
 
 # Computational-basis measurements for two qubits, one setting each.
 A = zeros(ComplexF64, 2, 2, 2, 1)
 A[1, 1, 1, 1] = 1
 A[2, 2, 2, 1] = 1
 p = reshape([0.4, 0.1, 0.1, 0.4], 2, 2, 1, 1)
-lmo = SNOOPJ.SchmidtNumberLMO(A, A, 1)
+lmo = Snoopi.SchmidtNumberLMO(A, A, 1)
 
 result = project_behavior(lmo, p;
     lmo_options=(rng=MersenneTwister(1), restarts=2, maxiter=10),
@@ -138,7 +138,7 @@ eigenvalue of Bob's effect Gram matrix. Certification checks the center,
 normalization, no-signaling, and each assemblage block's measurement image.
 The radius is valid for every rank and uses a Gram matrix of size `ob*my`.
 For `BellLMO`, the default center is uniform noise `1/(oa*ob)` and certification
-checks normalization and no-signaling. `SNOOPJ.separable_ball_radius(lmo)` gives
+checks normalization and no-signaling. `Snoopi.separable_ball_radius(lmo)` gives
 a conservative local radius in the Euclidean norm of the full probability
 tensor, valid for every rank. Writing `dA=mx*(oa-1)` and `dB=my*(ob-1)`, it is
 `1/sqrt(oa*ob*(dA/my + dB/mx + dA*dB))`. Its docstring derives the bound through
@@ -166,7 +166,7 @@ this package.
 
 ## Documentation
 
-The [documentation website](https://nicoljno.github.io/SNOOPJ.jl/dev/) contains
+The [documentation website](https://nicoljno.github.io/Snoopi.jl/dev/) contains
 workflow, scenario, and certification guides, along with the API reference.
 Its home page is generated from this README. To build it locally from the
 repository root, use Julia 1.11 or newer:
@@ -178,4 +178,4 @@ julia --startup-file=no --project=docs docs/make.jl
 
 Open `docs/build/index.html` in a browser. The build runs the marked README
 example, the manual's examples, and doctests. Maintainer instructions for CI
-and GitHub Pages are in [docs/README.md](https://github.com/Nicoljno/SNOOPJ.jl/blob/main/docs/README.md).
+and GitHub Pages are in [docs/README.md](https://github.com/Nicoljno/Snoopi.jl/blob/main/docs/README.md).
