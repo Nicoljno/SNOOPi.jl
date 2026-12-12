@@ -25,7 +25,7 @@ end
 
 makedocs(;
     modules = [Snoopi],
-    authors = "Nicola d'Alessandro and collaborators",
+    authors = "Nicola D'Alessandro and collaborators",
     repo = Documenter.Remotes.GitHub("Nicoljno", "Snoopi.jl"),
     sitename = "Snoopi.jl",
     format = Documenter.HTML(;
