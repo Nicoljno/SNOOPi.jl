@@ -1,3 +1,8 @@
+<a href="https://Nicoljno.github.io/Snoopi.jl/dev/">
+  <img src="https://Nicoljno.github.io/Snoopi.jl/dev/assets/snoopi-logo.jpeg"
+       alt="Snoopi" width="400">
+</a>
+
 # Snoopi.jl
 
 [![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://nicoljno.github.io/Snoopi.jl/dev/)
