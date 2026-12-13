@@ -1,5 +1,3 @@
-[![Banner](https://Nicoljno.github.io/Snoopi.jl/dev/assets/snoopi-logo.jpeg)](https://Nicoljno.github.io/Snoopi.jl/dev/)
-
 # Snoopi.jl
 
 [![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://nicoljno.github.io/Snoopi.jl/dev/)
