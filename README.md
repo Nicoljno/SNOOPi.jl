@@ -1,12 +1,8 @@
-<a href="https://Nicoljno.github.io/Snoopi.jl/dev/">
-  <img src="https://Nicoljno.github.io/Snoopi.jl/dev/assets/snoopi-logo.jpeg"
-       alt="Snoopi" width="400">
-</a>
+[![Banner](https://Nicoljno.github.io/Snoopi.jl/dev/assets/snoopi-logo.jpeg)](https://Nicoljno.github.io/Snoopi.jl/dev/)
 
 # Snoopi.jl
 
 [![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://nicoljno.github.io/Snoopi.jl/dev/)
-[![CI](https://github.com/Nicoljno/Snoopi.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/Nicoljno/Snoopi.jl/actions/workflows/CI.yml?query=branch%3Amain)
 
 Fit quantum behaviors by convex combinations of bounded-Schmidt-rank atoms,
 using Frank–Wolfe and alternating linear minimization oracles. The four scenarios
