@@ -1,10 +1,10 @@
-using Snoopi
+using SNOOPi
 using Documenter
 
-DocMeta.setdocmeta!(Snoopi, :DocTestSetup, :(using Snoopi); recursive = true)
+DocMeta.setdocmeta!(SNOOPi, :DocTestSetup, :(using SNOOPi); recursive = true)
 
 generated_path = joinpath(@__DIR__, "src")
-base_url = "https://github.com/Nicoljno/Snoopi.jl/blob/main/"
+base_url = "https://github.com/Nicoljno/SNOOPi.jl/blob/main/"
 isdir(generated_path) || mkdir(generated_path)
 
 open(joinpath(generated_path, "index.md"), "w") do io
@@ -24,17 +24,17 @@ open(joinpath(generated_path, "index.md"), "w") do io
 end
 
 makedocs(;
-    modules = [Snoopi],
+    modules = [SNOOPi],
     authors = "Nicola D'Alessandro and collaborators",
-    repo = Documenter.Remotes.GitHub("Nicoljno", "Snoopi.jl"),
-    sitename = "Snoopi.jl",
+    repo = Documenter.Remotes.GitHub("Nicoljno", "SNOOPi.jl"),
+    sitename = "SNOOPi.jl",
     format = Documenter.HTML(;
         prettyurls = get(ENV, "CI", "false") == "true",
-        canonical = "https://Nicoljno.github.io/Snoopi.jl",
+        canonical = "https://Nicoljno.github.io/SNOOPi.jl",
         edit_link = "main",
         assets = String[],
     ),
     pages = ["Home" => "index.md", "API reference" => "api.md"],
 )
 
-deploydocs(; repo = "github.com/Nicoljno/Snoopi.jl", devbranch = "main", push_preview = true)
+deploydocs(; repo = "github.com/Nicoljno/SNOOPi.jl", devbranch = "main", push_preview = true)

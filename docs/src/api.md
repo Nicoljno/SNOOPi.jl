@@ -1,5 +1,5 @@
 # API reference
 
 ```@autodocs
-Modules = [Snoopi]
+Modules = [SNOOPi]
 ```

@@ -1,10 +1,10 @@
 using Test
-using Snoopi
+using SNOOPi
 using FrankWolfe
 using LinearAlgebra
 using Random
 
-const SI = Snoopi
+const SI = SNOOPi
 
 include("helpers.jl")
 include("workflow.jl")
