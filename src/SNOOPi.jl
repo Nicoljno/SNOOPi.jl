@@ -1,11 +1,11 @@
 module SNOOPi
 
 using FrankWolfe
-using Ket
 using KrylovKit
 using JuMP
 using LinearAlgebra
 using Random
+import Hypatia
 
 include("types.jl")
 include("utils.jl")
