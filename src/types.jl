@@ -97,7 +97,7 @@ function MultipartiteLMO(
     k::Int;
     groups::Int = 2,
     scenario::Symbol = :entanglement,
-    optimizer=Ket.Hypatia.Optimizer,
+    optimizer=Hypatia.Optimizer,
 ) where {N, T<:Real}
 
     N > 2 || throw(ArgumentError("Use SchmidtNumberLMO for bipartite systems"))
@@ -166,7 +166,7 @@ Inputs:
 - db::Int: Bob's local Hilbert-space dimension
 - k::Int: maximum Schmidt rank
 - B::Array{Complex{T},4}: the B tensor
-- optimizer: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
+- optimizer: the SDP optimizer to use, default is Hypatia.Optimizer
 
 Returns a SteeringLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
@@ -178,7 +178,7 @@ function SteeringLMO{T}(
     db::Int,
     k::Int,
     B::Array{Complex{T},4};
-    optimizer=Ket.Hypatia.Optimizer,
+    optimizer=Hypatia.Optimizer,
 ) where {T<:Real}
     1 <= k <= db || throw(ArgumentError("k must satisfy 1 ≤ k ≤ db"))
     size(B) == (db, db, ob, my) || throw(DimensionMismatch("B must have size (db,db,ob,my)"))
@@ -238,7 +238,7 @@ Inputs:
 - oa::Int: number of Alice's outcomes
 - ob::Int: number of Bob's outcomes
 - k::Int: maximum Schmidt rank
-- optimizer: the SDP optimizer to use, default is Ket.Hypatia.Optimizer
+- optimizer: the SDP optimizer to use, default is Hypatia.Optimizer
 
 Returns a BellLMO{T} that can be used as a
 linear minimization oracle for the Frank-Wolfe algorithm over
@@ -248,7 +248,7 @@ function BellLMO{T}(
     mx::Int, my::Int,
     oa::Int, ob::Int,
     k::Int;
-    optimizer=Ket.Hypatia.Optimizer,
+    optimizer=Hypatia.Optimizer,
 ) where {T<:Real}
     k >= 1 || throw(ArgumentError("k must be positive"))
     all(>(0), (mx, my, oa, ob)) || throw(ArgumentError("outcomes and settings must be positive"))
@@ -351,7 +351,7 @@ model. At higher rank it is a grouped bounded-Schmidt-rank relaxation.
 function MultipartiteLMO(
     outcomes::NTuple{N,Int}, settings::NTuple{N,Int}, k::Int;
     T::Type{<:AbstractFloat}=Float64, groups::Int=2,
-    optimizer=Ket.Hypatia.Optimizer,
+    optimizer=Hypatia.Optimizer,
 ) where {N}
     N > 2 || throw(ArgumentError("use BellLMO for two parties"))
     groups == 2 || throw(ArgumentError("only bipartitions (groups=2) are supported"))
